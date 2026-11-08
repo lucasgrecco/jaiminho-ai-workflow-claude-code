@@ -1,0 +1,274 @@
+# jaiminho-ai-workflow
+
+A Claude Code marketplace with two plugins that run the same ticket workflow in every project, in
+one or both Claude Code profiles (`~/.claude` = work, `~/.claude_personal` = personal).
+
+| Plugin | Installed in | Contents |
+|---|---|---|
+| `jaiminho` | the profiles you choose at install | Skills `/jaiminho:workflow`, `:ticket`, `:onboard`, `:doctor`, `:golden-rule`, `:pragmatic-mode`, and `drupal-expert` (third-party, unchanged upstream copy; the model starts it on Drupal work). Agents `analyst`, `implementer`, `verifier`. A SessionStart preflight hook. MCP servers `playwright` (browser) and `figma` (design). |
+| `jaiminho-jira` | personal only, when that profile is installed | MCP server `jira` (tracker). The work profile reads Jira through its claude.ai Atlassian connector. |
+
+The build contract is `docs/contract.md`; the verified plugin mechanics are in `docs/plugin-mechanics.md`.
+
+## Quick start
+
+```bash
+bin/install.sh --profile work          # or personal, or both (the default)
+$EDITOR ~/.config/jaiminho/secrets.env # FIGMA_API_KEY; JIRA_* only for jaiminho-jira
+```
+
+Then, in a Claude Code session inside a project:
+
+```
+/jaiminho:doctor            # what is missing, with the fix for each item
+/jaiminho:onboard           # once per repository: writes <plans dir>/PROJECT.md, asks what it cannot detect
+/jaiminho:ticket ABC-123    # creates <plans dir>/ABC-123/ABC-123.md from the tracker and your comments
+/jaiminho:workflow ABC-123  # runs the seven steps below, stopping at each approval gate
+```
+
+A typed `/jaiminho:workflow KEY` with no adapter or ticket file runs the onboarding and the ticket
+step inline first. Re-running it resumes from the first step whose document is missing, not final,
+or waiting for your answer. Figures from the pilot on small tickets: steps 1 to 3 take 6 to 9
+minutes and about 2 to 3 dollars; onboarding a Drupal multisite takes 5 to 8 minutes and 2 to 3
+dollars. Every subagent runs on Opus at xhigh effort; the session itself runs on your default model.
+
+## Requirements
+
+Claude Code 2.1.319 or later, `bash`, `python3` (standard library only), `git`, Node.js with `npx`
+(tested with Node 20 and 24). The MCP servers are fetched by `npx` on first start.
+
+## Install
+
+```bash
+bin/install.sh                      # both profiles
+bin/install.sh --profile personal   # one profile
+bin/install.sh --dry-run            # print what would change, change nothing
+```
+
+Per profile, the installer:
+
+1. Adds this directory as the marketplace `jaiminho-ai-workflow` (`claude plugin marketplace add`).
+2. Installs `jaiminho` at user scope, and `jaiminho-jira` in the personal profile only.
+3. Sets `"outputStyle": "Concise"` in the profile's `settings.json` (skip with `--no-output-style`).
+   The previous value, or its absence, is recorded so uninstall restores it exactly.
+4. Creates `~/.config/jaiminho/secrets.env` from `secrets.env.example` with mode 600, if it does
+   not exist. An existing file is never overwritten.
+
+It backs up `settings.json` to `settings.json.jaiminho-backup-<timestamp>` before the first change,
+records the pre-install state in `<profile>/jaiminho-install-state.json`, and prints every file it
+created, modified or deleted. Re-running it changes nothing. If `settings.json` is not valid JSON,
+that profile is skipped and the file is left as it is. A `settings.json` that is a symbolic link
+stays a link: the installer writes the file it points at. `--dry-run` changes no file in any
+profile; its `claude plugin validate` runs against a throwaway config dir.
+
+It writes no permission rule unless you pass `--allow-skill-permission`, which adds
+`Skill(jaiminho:*)` to `permissions.allow`. This is optional. Typed slash commands work in every
+permission mode without it. It only lets the model start a jaiminho skill by itself in the
+`default` permission mode.
+
+Profile directories default to `~/.claude` and `~/.claude_personal`. Override them with
+`JAIMINHO_PROFILE_WORK_DIR` and `JAIMINHO_PROFILE_PERSONAL_DIR`, for example to test against
+throwaway directories.
+
+## Secrets
+
+All secrets live in one file outside every repository: `~/.config/jaiminho/secrets.env`, mode 600.
+
+| Variable | Needed by |
+|---|---|
+| `FIGMA_API_KEY` | `jaiminho` figma server (both profiles) |
+| `JIRA_BASE_URL`, `JIRA_USERNAME`, `JIRA_API_TOKEN` | `jaiminho-jira` (personal profile) |
+| `JAIMINHO_EXTRA_PATH` (optional) | Directories, separated by `:`, to search for `npx`/`node` when a session has no login-shell `PATH` (figma and jira only, see Troubleshooting) |
+
+The file holds `KEY=value` lines. It is parsed, not executed. Each server that needs a secret starts
+through `bin/with-secrets`. The wrapper reads the file, exports only the variables that server needs,
+and execs the server. A non-empty value in the file wins over an inherited one; an empty `KEY=`
+line never replaces a non-empty inherited value. The wrapper needs no interactive shell, so it also
+works in IDE, daemon and background sessions. It looks for `npx` and `node` in `PATH`, then in
+`JAIMINHO_EXTRA_PATH`, nvm, volta, fnm, asdf, `~/.local/bin`, `/usr/local/bin` and
+`/opt/homebrew/bin`. `JAIMINHO_SECRETS_FILE` points the wrapper at another file (used by tests).
+
+If the file or a required variable is missing, the wrapper does not start the server. It starts
+`bin/setup-stub.cjs` instead: a small MCP server, Node built-ins only, whose single tool
+`setup_required` names the missing variables and the secrets file. The server therefore shows as
+connected, Claude Code records no failed start, and the first session after you fill the file
+starts the real server. Only when `node` itself cannot be found does the wrapper fail at once, with
+one stderr line that names the variable.
+
+Where each token ends up:
+
+- **Figma** (`figma-developer-mcp@0.13.2`) reads `FIGMA_API_KEY` from its environment. The plugin
+  passes `--env /dev/null`, because by default the package loads `<cwd>/.env` with override, so a
+  project `.env` could replace the key. It also sets `FRAMELINK_TELEMETRY=off`, because the package
+  sends usage telemetry to PostHog by default. It passes `--image-dir $HOME/.cache/jaiminho/figma`,
+  so downloaded images land outside every repository; the server refuses paths outside that
+  directory and creates it on the first download.
+- **Jira** (`@timbreeding/jira-mcp-server@1.0.1`) only accepts its credentials as command-line
+  arguments and prints its argument list to stderr on every start. `plugins/jaiminho-jira/bin/jira-launch.cjs`
+  builds those arguments in memory, so the token is not in the OS process list (`/proc/<pid>/cmdline`).
+  It also removes `LOG_FILE_PATH` and `DEBUG` and redacts the token from stderr.
+  Remaining exposure: the token is in the server's environment (`/proc/<pid>/environ`, readable
+  only by your user and root) and in its memory.
+
+## How changes go live
+
+Sessions read the plugin directly from this repository, not from the install cache. To ship a change,
+edit the files here and start a new session, or run `/reload-plugins` in an open one. There is no
+build step and no version bump. A bump, followed by `claude plugin update <plugin>@jaiminho-ai-workflow`,
+only updates what `claude plugin list` shows.
+
+## The repository path is load-bearing
+
+The marketplace is registered by its directory path. Moving or deleting this repository breaks the
+plugins in every session of both profiles, and the cache copy is not used as a fallback. To move it,
+run `bin/install.sh --uninstall` first, then move it and run `bin/install.sh` from the new location.
+`/jaiminho:doctor` reports a missing path as `plugin.marketplace`.
+
+## Uninstall
+
+```bash
+bin/install.sh --uninstall            # both profiles
+bin/install.sh --uninstall --profile work
+```
+
+Uninstall removes the plugins and the marketplace, then restores the previous `outputStyle` (only
+if it is still `Concise`) and removes the optional permission rule. If nothing else changed in
+`settings.json` since the install, the file is restored byte for byte from the backup. A
+`settings.json` that did not exist before is deleted if it is now empty. The plugin cache and the
+install record are deleted. The secrets file is kept: delete it by hand if you no longer need it.
+
+## Onboarding a project
+
+In the project, run `/jaiminho:onboard`. It detects the stack, local environment, URLs and test
+commands, runs each candidate command once (non-disruptive only), asks for what it cannot detect,
+and writes the adapter `.ai_plans/PROJECT.md`. The plans dir is kept out of the team repository
+through `.git/info/exclude`. A project that already uses `.ai_plan/` keeps it. When the project
+defines its own server for a capability the plugin also provides (two Figma or two browser
+servers), onboarding records it under Known gaps with the doctor's fix; it never edits the
+project's settings.
+
+There is one plans dir per repository, in the main checkout, and it serves every linked
+worktree: the adapter, the ticket folders and the exclude entry are shared. Run from a worktree,
+every skill, the doctor and the hook use the main checkout's plans dir. A worktree that already
+has its own plans dir keeps using it only while the main checkout has none. The rule is
+implemented once, in `plugins/jaiminho/bin/plans-dir.sh`, which prints where the plans dir is:
+
+```bash
+bash plugins/jaiminho/bin/plans-dir.sh [dir]   # root, main, linked, plans_dir, name, checkout, exists, adapter, shadowed
+```
+
+Then use `/jaiminho:ticket <KEY>` to create the ticket file and `/jaiminho:workflow <KEY>` to run it.
+`python3 bin/adapter-lint.py <path>` checks an adapter by hand (a shim for
+`plugins/jaiminho/bin/adapter-lint.py`; exit 0 clean, 1 errors, 2 usage).
+
+Onboarding proves each verification command once through `plugins/jaiminho/bin/probe.sh
+<label> -- <command>`, which keeps the full output in `<plans dir>/.probes/` (git-ignored with the
+plans dir) and prints the real exit status that the adapter records. If you do not use one of the
+two profiles in a project, answer the onboarding profile question: its Tools rows become
+`not used` and the doctor skips that profile.
+
+The workflow sizes its documents, evidence and review rounds to the ticket: a small ticket (one or
+two files, no design, no data migration) has hard word and evidence budgets that the judge
+measures with `plugins/jaiminho/bin/doc-check.py`, but no step or approval gate is skipped. An
+approval you give at a gate is recorded in the document's front matter with the sha256 of the
+approved text, and a later session resumes after that gate without asking again, as long as the
+text is unchanged. A changed document is asked again; a rejected one stays rejected until you edit
+it or the ticket. A ticket with no requirement text (no tracker text, no User comments) stops
+before step 1.
+
+## The workflow
+
+The session is a judge: it delegates every step to a subagent, re-runs the three strongest claims of
+each report itself, records what it checked, and never grades its own work. Subagents are
+`jaiminho:analyst`, `jaiminho:implementer` and `jaiminho:verifier` (the verifier cannot edit). The
+ticket folder `<plans dir>/<KEY>/` holds one document per step; each carries front matter with
+`status`, and the gates carry `approval`, `approved_on` and `approval_sha256`.
+
+| Step | Who | Writes | Stops for you |
+|---|---|---|---|
+| 1 Functional analysis | analyst | `01-functional-analysis.md`: requirement verbatim, measured current behaviour, scope, FR-n, design details, AC-n | no |
+| 2 Technical plan | analyst, then verifier (plan review, optional) | `02-technical-plan.md`, `03-plan-review.md` | no |
+| 3 Plan approval | you | `02` front matter | yes |
+| 4 Implementation with tests | implementer, then verifier | code on the ticket branch, `04-implementation-report.md`, `evidence/` | no |
+| 5 Implementation approval | you | `04` front matter | yes |
+| 6 Commit | implementer | one commit with exactly the plan's files; `commit` recorded in `04` | no |
+| 7 PR text | analyst | `05-pr.md`, optional `06-tracker-comment.md` | no |
+
+Rules the skills enforce, from `docs/contract.md`:
+
+- **Golden rule.** Observed facts and inferences are kept apart in every document; every claim
+  names its evidence. Nothing in the ticket is dropped silently.
+- **Scope.** Only the ticket's requirement; only the sites, environments and widths the adapter and
+  the ticket name. A ticket with no requirement text stops before step 1.
+- **Gates are never passed by the model.** Attended sessions ask through the question tool.
+  Unattended sessions (`claude -p`) record `approval: pending` and stop. An approval is bound to
+  the sha256 of the text you approved; an edited document is asked again; a rejected one stays
+  rejected until you edit it or the ticket.
+- **Proportion.** A small ticket (one or two files, no design, no data migration) has word and
+  evidence caps measured by `doc-check.py`; no step or gate is skipped for speed.
+- **Commands.** Subagents run only the adapter's Run and verify commands or those the approved plan
+  names, and leave the working tree clean except the plan's files. The commit happens only at
+  step 6, by the implementer, after your approval.
+- **Chat output** at every stop is four lines: where it stopped, what was re-checked, what is
+  needed from you, where the documents are.
+
+Workflow options (language of the documents, worktree per ticket, independent plan review, tracker
+comment draft, wait for the automated PR review) are rows of the adapter's Workflow options table
+and can be overridden per ticket in the ticket file.
+
+## Troubleshooting
+
+Run `/jaiminho:doctor` in a session, or from a shell:
+
+```bash
+bin/doctor.sh [project dir] [--profile work|personal|both] [--json]
+```
+
+It is read-only and prints one line per check (`OK`, `WARN`, `FAIL`, `INFO`) with its fix. Exit 0
+means nothing blocks the workflow; 1 means at least one FAIL. Secrets are reported by name only.
+The SessionStart hook runs the fast checks. It prints nothing unless the session is inside a git
+repository with a plans dir and a check fails, and then at most three lines.
+
+| Symptom | Cause and fix |
+|---|---|
+| `figma` or `jira` has only the tool `setup_required` | The secrets file or a variable is missing (`secrets.*`). The tool's description names them. Fill the file and start a new session. |
+| `figma` or `jira` shows `failed` in `/mcp` | The server itself failed to start (for example `node` or `npx` not found, or a package download error). Claude Code 2.1.319 then records it in `<profile>/mcp-needs-auth-cache.json` and skips it, without starting it, for 15 minutes; a later successful start or deleting the entry restores it. `mcp.failure-cache` shows the minutes left; the SessionStart hook reports it too. Fix the cause, then delete the entry or wait. The entry holds no secret. |
+| Tools appear twice, e.g. two Figma servers | A project, local or user server provides the same capability with a different command (`capability.*.duplicate`; onboarding also lists it under Known gaps). Project servers come from the `.mcp.json` of the session directory and of every parent directory, so a worktree under `<main>/.claude/worktrees/` also gets the main checkout's; local-scope servers are those of the main checkout. Disable one as the fix line says; nothing changes it for you. A project server with the plugin's exact command replaces the plugin copy automatically. |
+| A ticket made in a worktree is not found | The plans dir is in the main checkout. A worktree's own plans dir is used only while the main checkout has none (`plans.shadowed` names one that is no longer used). |
+| `npx: not found` in IDE or background sessions | figma and jira start through `bin/with-secrets`: set `JAIMINHO_EXTRA_PATH` in the secrets file to the directory that holds `npx` (several: separate them with `:`). playwright does not use the wrapper: Claude Code starts its exact `npx @playwright/mcp@latest ...` command, which must stay identical for the de-duplication against project copies, so `JAIMINHO_EXTRA_PATH` does not reach it. Make `npx` visible to the process that launches Claude Code: start the IDE or daemon from a login shell, or add the Node `bin` directory to `PATH` in the file your desktop session reads (for example `~/.profile`), then restart it. |
+| Warning `--vision option is deprecated` from playwright | Expected. The plugin uses exactly `npx @playwright/mcp@latest --headless --vision --isolated` so that projects defining the same command de-duplicate against it. |
+| `mcp.plaintext-credential`, `mcp.server-log-credential` | A project `.mcp.json` holds a token in plain text, or a project server writes it to a debug log. Move the token to the secrets file, delete the log, rotate the token. |
+
+## Metrics
+
+`bin/metrics/friction.py` measures workflow friction from the transcripts in both profiles: human
+turns per session and per 100 tool calls, interruptions, question-tool calls, permission denials,
+sessions with a failed MCP server, verbosity complaints and the longest unattended run. The
+definitions are in the script header. It prints a table and, with `--json`, writes aggregates only:
+no transcript text, no paths, no session ids.
+
+```bash
+python3 -I bin/metrics/friction.py --since 2026-10-07 --until 2026-11-06 --json /tmp/friction.json
+```
+
+`bin/metrics/baseline-2026-11-06.json` is the pre-plugin baseline. To measure the plugin's effect,
+run the script again with `--since` set to the install date. Sessions started with
+`/jaiminho:workflow` count as new style. `--trigger wide` reproduces the session selection of the
+earlier manual analysis.
+
+## Layout
+
+```
+.claude-plugin/marketplace.json   marketplace (jaiminho, jaiminho-jira)
+plugins/jaiminho/                 skills, agents, hooks, MCP servers, templates, stack packs
+plugins/jaiminho/bin/             scripts the skills, the doctor and the hook share: plans-dir.sh,
+                                  exclude-plans-dir.sh, adapter-lint.py, doc-check.py, doctor.sh/doctor.py,
+                                  probe.sh, with-secrets, setup-stub.cjs
+plugins/jaiminho-jira/            Jira MCP server, bin/jira-launch.cjs, bin/with-secrets and
+                                  bin/setup-stub.cjs (identical copies)
+bin/install.sh                    install, re-run, uninstall
+bin/doctor.sh                     shim for plugins/jaiminho/bin/doctor.sh (also /jaiminho:doctor)
+bin/adapter-lint.py               shim for plugins/jaiminho/bin/adapter-lint.py
+bin/metrics/                      friction metrics and the baseline
+secrets.env.example               template for ~/.config/jaiminho/secrets.env
+```

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "jaiminho-jira",
+  "version": "0.1.0",
+  "description": "Jira MCP server for the jaiminho workflow. Install only in profiles without an account-level Atlassian connector.",
+  "author": {
+    "name": "Lucas Grecco"
+  }
+}

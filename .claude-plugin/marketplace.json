@@ -1,0 +1,20 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "jaiminho-ai-workflow",
+  "description": "Local-directory marketplace for the jaiminho ticket workflow plugins.",
+  "owner": {
+    "name": "Lucas Grecco"
+  },
+  "plugins": [
+    {
+      "name": "jaiminho",
+      "source": "./plugins/jaiminho",
+      "description": "Ticket workflow: skills, a session-start check, and MCP servers."
+    },
+    {
+      "name": "jaiminho-jira",
+      "source": "./plugins/jaiminho-jira",
+      "description": "Jira MCP server for the jaiminho workflow (personal profile only)."
+    }
+  ]
+}

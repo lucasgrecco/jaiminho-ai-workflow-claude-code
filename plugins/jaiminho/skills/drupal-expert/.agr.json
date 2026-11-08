@@ -1,0 +1,8 @@
+{
+  "id": "remote:github:madsnorgaard/drupal-expert",
+  "tool": "claude",
+  "installed_name": "drupal-expert",
+  "type": "remote",
+  "handle": "madsnorgaard/drupal-expert",
+  "source": "github"
+}

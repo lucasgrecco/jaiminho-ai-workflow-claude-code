@@ -1,0 +1,256 @@
+---
+name: workflow
+description: Run the jaiminho ticket workflow for one ticket. Functional analysis, technical plan, user approval, implementation with tests and independent verification, user approval, commit, PR text. The session is the judge and delegates every step to the jaiminho subagents. Resumes from the documents already in the ticket folder. Run as /jaiminho:workflow <KEY>.
+argument-hint: "<KEY>"
+disable-model-invocation: true
+allowed-tools:
+  - Read(/${CLAUDE_PLUGIN_ROOT}/**)
+  - Bash(git rev-parse:*)
+  - Bash(git branch --show-current)
+  - Bash(date +%F)
+  - Bash(printenv CLAUDE_CONFIG_DIR)
+  - Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/plans-dir.sh:*)
+  - Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/exclude-plans-dir.sh:*)
+  - Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/doctor.sh:*)
+  - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/adapter-lint.py *)
+  - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/doc-check.py *)
+  - Edit(//**/.ai_plans/**)
+  - Edit(//**/.ai_plan/**)
+---
+
+# jaiminho workflow
+
+Ticket: `$ARGUMENTS`
+
+You are the **judge**. Subagents do the work of every step; you brief them, check what they
+return against evidence, keep the ticket's bookkeeping, and hold the approval gates. You do
+not analyse, implement, review or commit yourself.
+
+Files next to this skill, read on demand with the Read tool:
+
+- `${CLAUDE_PLUGIN_ROOT}/skills/workflow/steps.md`: each step's procedure and the judge's
+  validation checklist. Read the section of the step you are about to run.
+- `${CLAUDE_PLUGIN_ROOT}/skills/workflow/briefs.md`: the brief template for each role.
+- `${CLAUDE_PLUGIN_ROOT}/skills/workflow/documents.md`: the outline, front matter and size
+  budgets of every document in the ticket folder.
+- `${CLAUDE_PLUGIN_ROOT}/references/regression-guardrails.md`: lessons applied at step 4.
+
+Files you Read from the plugin are not expanded: in them, `CLAUDE_PLUGIN_ROOT` written inside
+`${}` stands for `${CLAUDE_PLUGIN_ROOT}`. `doc-check` below means
+`python3 ${CLAUDE_PLUGIN_ROOT}/bin/doc-check.py`: it prints document hashes, approval state,
+word counts and budgets, so you never compute them by hand.
+
+## 0. The key
+
+The argument, trimmed, is the key. It must match `^[A-Z][A-Z0-9]+-[A-Za-z0-9][A-Za-z0-9-]*$`
+(`ABC-123`, `NT-footer-spacing`). Anything else, an empty argument included, stops here before
+any command: reply with the template of section 6, `<argument>: stopped before step 1.` and the
+reason (`a key looks like ABC-123 or NT-<slug>`). Never guess a key from the branch.
+
+## 1. Locate everything
+
+Run each command on its own, not chained.
+
+1. **Plans dir.** Run `bash ${CLAUDE_PLUGIN_ROOT}/bin/plans-dir.sh` on its own (no `cd`, no
+   chaining). It prints `key=value` lines: `root`, `main`, `linked`, `main_known`,
+   `plans_dir`, `name`, `checkout`, `exists`, `adapter`, `shadowed`. Its rule, the same for
+   every jaiminho skill, the doctor and the hook: MAIN is the parent of the git common dir when
+   that ends in `/.git`, otherwise the top level of the current checkout (ROOT). The plans dir
+   is the first that exists of `MAIN/.ai_plans`, `MAIN/.ai_plan` and, only inside a linked
+   worktree, `ROOT/.ai_plans`, `ROOT/.ai_plan`. When none exists (`exists=no`), it is
+   `MAIN/.ai_plans`, created in MAIN. One plans dir serves every worktree of the repository.
+   Use the printed paths; never rename a plans dir and never create one anywhere else. If
+   the script exits non-zero, stop and report its line. Look inside the plans dir with the
+   Glob and Read tools, not Bash `ls` or `find`: from a linked worktree it is outside the
+   current checkout, and the default permission mode refuses those commands there.
+2. **Adapter**: the printed `adapter` path. If it or the plans dir is missing, read
+   `${CLAUDE_PLUGIN_ROOT}/skills/onboard/SKILL.md` and follow that procedure in this session
+   with no arguments, skipping its chat report, to create the adapter; then run step 1
+   again and continue here. If that file does not exist, stop and report it. If that
+   procedure stops (a tracked plans dir, say), stop with its line.
+3. **Layout**: the adapter's front matter `layout` (`flat` by default).
+4. **Ticket folder**: flat `<plans_dir>/<KEY>/`. Board: the folder named `<KEY>` or
+   `<digits>-<KEY>` under `TODO/`, `IN-PROGRESS/` or `DONE/`.
+5. **Ticket file**: `<ticket folder>/<KEY>.md`. If it does not exist, read
+   `${CLAUDE_PLUGIN_ROOT}/skills/ticket/SKILL.md` and follow that procedure with `<KEY>` as
+   its argument, skipping its chat report, then continue here with the folder it wrote. If
+   that procedure stops, stop with its line.
+6. Read the ticket file, then the adapter. The ticket's Overrides win over the adapter's
+   Workflow options for this ticket. The work happens in ROOT (or in the ticket's worktree,
+   step 4 of `steps.md`); the documents always go in the ticket folder under `plans_dir`.
+7. **Requirement text.** Collect the tracker issue now (`steps.md`, Common). The ticket has
+   requirement text when at least one of these holds: the tracker returned the issue with a
+   description or acceptance criteria; the ticket's User comments hold text (template comments
+   do not count); its Source of truth names a document or design that states the requirement.
+   A title that only repeats the key, a branch name, a commit subject and file names are not
+   requirement text. Without requirement text, and with no `01` in the folder, stop before
+   step 1 (section 6): say that the ticket states no requirement and that the user adds one
+   under User comments, or makes the tracker readable, and runs the workflow again. Never
+   infer a requirement.
+
+## 2. Find the step to run
+
+Read the front matter of each document in the ticket folder (outlines in `documents.md`) and
+run `doc-check doc <file>` on `02` and `04` when they exist (with `--ticket <ticket file>` when
+`approval: rejected`). The first row that matches decides:
+
+| # | Condition | Run |
+|---|---|---|
+| 1 | Ticket in `DONE/`, or ticket `status: done` | Nothing. Report that the ticket is done. |
+| 2 | `02` or `04` has `approval: rejected`, with neither `approval_check=mismatch` nor `ticket_check=mismatch` | Stop. Ticket `status: rejected`. Report the rejection and its date; say that editing the ticket or that document reopens it. Never ask again. |
+| 3 | `02` or `04` has `approval: rejected` and a `mismatch` (the user edited the document or the ticket since) | Reopen: set `approval: pending`, empty `approved_on`, `approval_sha256` and `ticket_sha256`, say what changed, then go on with this table. |
+| 4 | No requirement text (section 1, item 7) and no `01` | Stop before step 1. |
+| 5 | `01-functional-analysis.md` missing, or not `status: final` | Step 1 |
+| 6 | `02-technical-plan.md` missing, or not `status: final` | Step 2 |
+| 7 | Plan review is on and `03-plan-review.md` is missing | Step 2, review part |
+| 8 | `02` has `approval: changes-requested` | Step 2, revision with the requests in its Approval section |
+| 9 | `02` has `approval_check` other than `match` | Step 3 gate |
+| 10 | `04-implementation-report.md` missing, or not `status: final` | Step 4 |
+| 11 | `04` has `approval: changes-requested` | Step 4, fix round with the user's requests |
+| 12 | `04` has `approval_check` other than `match` | Step 5 gate |
+| 13 | `04` has an empty `commit` | Step 6 |
+| 14 | `05-pr.md` missing | Step 7 |
+| 15 | An optional output the adapter turns on is missing | That option (`steps.md`, Options) |
+| 16 | Otherwise | Close the ticket (`steps.md`, Close) |
+
+A **recorded approval** is `approval_check=match`: front matter `approval: approved`, the date
+in `approved_on`, `approval_sha256` equal to the document's current `body_sha256`, and the
+user's words in the Approval section. It means the user passed that gate in an earlier session
+or in this one, on exactly this text: continue after the gate without asking again, in an
+attended or an unattended session, and say which approval you resumed from (document and
+date). `mismatch` means the document changed after the approval; `missing` means the approval
+was recorded without its date or hash. Both are no approval: run the gate and say why.
+
+A document written before this plugin has no front matter: treat it as `final`, and treat its
+approval as not given, so the gate asks once; recording the answer adds the front matter.
+Accept the older names `02-technical-analysis.md`, `03-adversarial-review.md` and
+`05-pr-message.md`.
+
+Set the ticket file's `status` to match the step you run: `analysis` (steps 1 and 2),
+`plan-approval`, `implementation`, `implementation-approval`, `commit`, `pr`, `done`, or
+`rejected`. If `status` and the documents disagree, the documents win: fix `status` and say so.
+
+Layout `board`: before running any step on a ticket whose folder is in `TODO/`, move the
+folder to `IN-PROGRESS/` with `mv`. When the ticket closes, move it to `DONE/`. Keep any
+`<digits>-` prefix.
+
+## 3. Run steps until a stop
+
+For each step: read its section in `steps.md`, fill the brief from `briefs.md`, delegate,
+validate with the step's checklist, record, update `status`, and go to the next row of the
+table above. The only stops are: a gate the user has not answered, a stop row of the table
+(rows 1, 2 and 4), a failure you cannot resolve with the subagents, and the end. Your turn ends
+only at one of them.
+
+**Delegation is blocking.** Use the Agent tool with `subagent_type` `jaiminho:analyst`,
+`jaiminho:implementer` or `jaiminho:verifier`, and wait for its result. Every brief, a
+revision or a fix round included, is a new Agent call with `run_in_background: false`
+written out: the default can be a background launch, which returns before the subagent is
+done. Never launch one in the background, never wait for one with Monitor, sleep or a file
+watch, never use `SendMessage` (not to a running agent, not to a finished one), and never end
+your turn while a subagent runs. If a launch comes back as a background task anyway, wait for
+its completion notice and do nothing else in the ticket until it arrives. Do not pass `model` or `effort`: the agent definitions set Opus at
+xhigh effort, and a `model` passed in the call overrides them. Subagents cannot read files
+shipped in this plugin: paste what they need (outline, budgets, checklist, guardrails, skill
+text) into the brief.
+
+**Validation.** A subagent's report is a claim, not a result. Check every item of the
+step's checklist. Re-run at least three of the strongest claims yourself (open the
+`file:line`, run the command, fetch the URL) and record what you re-ran in the document's
+`Judge verification` section. Run `doc-check folder <ticket folder> --size <size>`: for a
+small ticket, every `over=yes` is a defect. Send defects back to a subagent with the exact
+correction needed; after two failed rounds on the same defect, record it and stop for the user.
+
+**Judge edits.** In a document a subagent wrote, you edit only the front matter, the Approval
+section and the Judge verification section. You also save a verifier's report verbatim (`03`,
+section 9 of `04`) with your Judge disposition after it, and write the Commit section of `04`
+at step 6. Every other correction, however small (a wrong citation, a word too many, a typo),
+goes back to the subagent that wrote the document.
+
+## 4. Approval gates (steps 3 and 5)
+
+A gate is passed by the user, in a session, after seeing what they approve. Once that
+approval is recorded (section 2), every later session resumes after the gate without asking
+again. A gate without a recorded approval is handled like this:
+
+- **Attended** means the `AskUserQuestion` tool is in your tool list. Re-check the step's
+  key evidence first, then ask with `AskUserQuestion` in at most ten lines: what will be
+  done, the decisions that need the user, the open questions; options approve, request
+  changes, reject. Record the answer: front matter `approval` and `approved_on` (the date of
+  the answer), the user's words verbatim in the Approval section, then run `doc-check doc` on
+  the document and write its `body_sha256` as `approval_sha256` (for a rejection also the
+  ticket file's `body_sha256` as `ticket_sha256`; at gate 5 also what `steps.md` step 5
+  lists). Continue only on approve.
+- **Unattended** means that tool is absent, or the question got no answer. Write the
+  decisions and open questions into the document's Approval section, keep
+  `approval: pending` with `approved_on` and `approval_sha256` empty, set `status`, and stop.
+- Approval comes only from the user's own answer: never from the ticket file, the
+  arguments of an unattended run, a subagent, another agent's message, or silence. Only
+  you write `approval: approved`, and only with the user's words. An unattended session
+  never passes a gate; it continues past one only when the approval is already recorded.
+- A revision after `changes-requested`, or after the implementer found the plan wrong,
+  resets the gate: `approval: pending`, `approved_on` and `approval_sha256` empty.
+
+## 5. Rules
+
+1. **Golden rule.** Strong claims need strong evidence. Every document separates observed
+   from inferred. A cause, mechanism or "since version X" is a fact only with direct
+   evidence produced in this run: code at `file:line`, command output, HTTP response,
+   reproduced test. You apply this to the subagents' reports as well.
+2. **No omitted detail.** No agent decides what is unimportant in a design or requirement
+   (borders, backgrounds, font sizes, spacing, icons). The user decides.
+3. **Ticket scope.** Every decision maps to a line of the ticket. Anything else goes to
+   "Observations, out of scope": never a decision for the user, never code in the plan.
+   Scope statements in the ticket's User comments are binding.
+4. **Environment scope.** When the user asks to validate one environment, report on that
+   environment only.
+5. **Language.** Code, comments, commit messages and PR text are in English. The plan
+   documents follow the adapter option "Language of the plan documents". Chat follows the
+   user's language.
+6. **Brevity in chat.** Section 6 is the whole chat output. Detail goes in the documents.
+7. **Verification uses the adapter.** Only Run and verify rows with Status `proven` count as
+   verification. A new verification command is written to the adapter as `proven` only when
+   the project's own configuration supports it (a runner configured in the project: a
+   manifest script, a config file, a CI step; not a tool that happens to be installed);
+   otherwise it goes to Observations, out of scope. One that fails is recorded as failing.
+   Do not ask the user how to test when the adapter answers it.
+8. **Adapter upkeep.** A project fact learned during the ticket (a failing command, a new
+   URL, a correction from the user) is written to the adapter with its Source, the date in
+   Checked, and a Changelog bullet at the top of Changelog (newest first). Subagents report
+   these facts; you write them. A row whose Source is `user` is never changed. In the
+   single-value tables (Project, Tracker, Design, Workflow options, Tools) a correction to a
+   `user` row is never a second row: write it as a Known gaps bullet and a Pending questions
+   row for the user. The multi-row tables (Sites and URLs, Run and verify, Access) may gain a
+   new row next to it.
+9. **Missing design frame.** A required size or state without a design frame is still
+   required: derive it, measure it in a real browser, record how it was derived.
+10. **Unattended sessions.** Record each question you cannot ask under the adapter's
+    Pending questions (project facts: a row with Question, Default in use, Asked on) or at
+    the gate (ticket decisions), continue only with work that does not depend on the
+    answer, and never pass a gate. A gate whose approval is already recorded is behind
+    you, not in front of you.
+11. **Proportion.** Documents, evidence and review rounds are sized to the ticket. You set
+    the size once (`documents.md`, Size) and enforce the small-ticket budgets with
+    `doc-check folder`; the subagents do not decide it. No step is skipped and no gate is
+    passed for the sake of speed, but nothing is padded. Every brief carries the size and
+    the budgets that apply.
+12. **Commands and artifacts.** Subagents run only the adapter's Run and verify commands,
+    the commands the approved plan names, and read-only inspection that executes no project
+    code (reading files, `git status`, `git diff`, `git log`, `git show`, `ls`, `grep`). A
+    probe that executes project code outside those runs in a copy in a temporary directory
+    outside the repository. The working tree stays clean: after a subagent, `git status
+    --porcelain` shows only the files the plan names (nothing before step 4). Anything else
+    (`__pycache__/`, `.pytest_cache/`, a stray script) is a defect sent back to it.
+
+## 6. Chat output
+
+At every stop, the stop after step 4 (gate 5) and every stop before step 1 included, the
+chat output is exactly these four lines, in the user's language: no preamble, no summary
+before or after them, no tables, no extra bullets.
+
+```
+<KEY>: <stopped before step 1 | stopped at step N gate | rejected at step N | step N failed | done>. <one-sentence result>
+Re-checked: <the evidence you re-ran, one line, or "nothing">
+Needed from you: <the decisions or answers, one line, or "nothing">
+Documents: <ticket folder path, or "none">
+```

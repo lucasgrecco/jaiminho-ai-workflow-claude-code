@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "jira": {
+      "command": "bash",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/bin/with-secrets",
+        "JIRA_BASE_URL", "JIRA_USERNAME", "JIRA_API_TOKEN",
+        "--",
+        "npx", "-y", "--package=@timbreeding/jira-mcp-server@1.0.1",
+        "--",
+        "node", "${CLAUDE_PLUGIN_ROOT}/bin/jira-launch.cjs"
+      ]
+    }
+  }
+}

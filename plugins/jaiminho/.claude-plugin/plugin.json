@@ -1,0 +1,9 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "jaiminho",
+  "version": "0.1.0",
+  "description": "Ticket workflow: skills, a session-start check, and MCP servers.",
+  "author": {
+    "name": "Lucas Grecco"
+  }
+}
