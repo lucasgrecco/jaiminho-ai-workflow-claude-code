@@ -244,3 +244,11 @@ Details and evidence: `docs/plugin-mechanics.md`. These are binding on every par
    never one read from output text. Probe output lives under <plans dir>/.probes/, never /tmp.
 4. A Tools row may say not used for a profile; the doctor then skips that profile.
 5. A proven Tools row names exactly one exercised provider.
+
+## 15. Automated review wait
+
+1. With the option on and a PR open, the session waits for the automated reviewer through
+   plugins/jaiminho/bin/wait-review.sh, polling until the review is posted or the budget
+   (30 minutes by default, adapter or ticket override) is spent. Only then does it stop and
+   name the resume command. This is the one permitted wait; waiting on subagents stays
+   forbidden.

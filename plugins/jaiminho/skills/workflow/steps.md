@@ -251,12 +251,40 @@ diff. Open items that the documents record as not accepted by the user stay open
 - **Tracker comment draft (after step 7)**: brief "Analyst, tracker comment"; validate like
   step 7; save as `06-tracker-comment.md`. Post it only if the tracker tool can post comments
   and the user approves the text in this session.
-- **Wait for automated PR review**: applies only once the PR exists (the user opened it).
-  Read the review comments with the PR tool the adapter names (for example `gh api` on the
-  PR's comments and reviews). Record each comment, and a verdict on it, in a "PR review"
-  section of `05-pr.md`. Fixes go through the user first, then "Implementer, fix round" and a
-  verifier round. No PR yet: write `PR review: pending, no PR yet (<date>)` in that section
-  and go on to Close. Do not wait, poll or loop; an unattended run never waits for it.
+- **Wait for automated PR review** (`yes`): applies only once the PR exists (the user opened
+  it, or asked you to). In chat this is "automated review", never a step number: the steps are
+  1 to 7. You write the Automated review section of `05-pr.md` (outline in `documents.md`).
+  - **Find the PR** with the PR tool the adapter names, for the ticket branch (for example
+    `gh pr list --head <branch> --state open --json number,url`, or
+    `glab mr list --source-branch <branch>`), or take the URL that section already records.
+    No PR yet: write `State: pending, no PR yet, <date>` in that section and go on to Close.
+  - **Wait, attended or unattended.** This is the one permitted wait (SKILL.md section 3):
+    with the option on and a PR open you wait for the reviewer, and you never stop to ask
+    the user before the budget is spent. The budget is the ticket's Overrides line
+    `Max wait for automated PR review: <minutes>`, else the adapter's Workflow options row
+    `Max wait for automated PR review`, else 30 minutes. Each wait is one foreground Bash call
+    with `timeout: 600000` (never in the background, never with sleep or Monitor):
+    `bash ${CLAUDE_PLUGIN_ROOT}/bin/wait-review.sh <PR number or URL> --max-minutes <m>`,
+    adding `--reviewer <login>` when the bot is not CodeRabbit (`coderabbitai[bot]`, the
+    default). `m` is 9 while at least 9 minutes of the budget remain, then the rest: 30
+    minutes is 9, 9, 9 and 3. Repeat the call until it exits 0 or the budget is spent.
+  - **Exit codes.** 0: the review is posted; the output lists the review state, the counts and
+    the URLs. 3: this call's time ran out with the review still pending; call again while
+    budget remains. 2, 4 or 5 (usage, no `gh`/`glab`, the PR cannot be read): write
+    `State: failed, <date>` and the script's line in the section, keep `status: pr`, and stop
+    as below with the fix in "Needed from you".
+  - **Review posted (exit 0).** Read the review comments with the PR tool the adapter names
+    (for example `gh api` on the PR's reviews, review comments and issue comments; the URLs
+    the script printed). Record each comment, and a verdict on it (accepted or declined, with
+    the reason), in the Automated review section, with `State: done, <date>`. Fixes go
+    through the user first, then "Implementer, fix round" and a verifier round; record the
+    follow-up commit hash in the section. Then Close.
+  - **Budget spent.** Write `State: pending, review not posted, <date>`, the minutes waited
+    and the script's `last observed` line in the section; keep the ticket at `status: pr`; and
+    stop with the template of SKILL.md section 6: `<KEY>: stopped at automated review.` with
+    the minutes waited, and "Needed from you" naming the exact resume command,
+    `/jaiminho:workflow <KEY>`, to run once the reviewer has posted (a later run waits again
+    with a full budget).
 
 ## Close
 

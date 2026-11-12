@@ -213,8 +213,20 @@ Rules the skills enforce, from `docs/contract.md`:
   needed from you, where the documents are.
 
 Workflow options (language of the documents, worktree per ticket, independent plan review, tracker
-comment draft, wait for the automated PR review) are rows of the adapter's Workflow options table
-and can be overridden per ticket in the ticket file.
+comment draft, wait for the automated PR review and its maximum wait) are rows of the adapter's
+Workflow options table and can be overridden per ticket in the ticket file.
+
+With "Wait for automated PR review" on and the PR open after step 7, the session waits for the
+review bot (CodeRabbit by default) instead of stopping: it calls
+`plugins/jaiminho/bin/wait-review.sh <PR number or URL>` in the foreground, at most 9 minutes per
+call to stay under the Bash tool's 10-minute limit, until the review is posted, then assesses each
+comment in the Automated review section of `05-pr.md` and closes the ticket. The budget is 30
+minutes, set per project with the Workflow options row `Max wait for automated PR review` (whole
+minutes) or per ticket with the Overrides line `Max wait for automated PR review: <minutes>`. Only
+when it is spent does the session stop at "automated review", with the ticket at `status: pr`, and
+name the command that resumes the wait. The script reads through `gh` or `glab` and exits 0 when
+the review is posted, 3 when its time runs out, 4 when neither CLI is installed. This is the one
+wait the workflow allows; it never waits on a subagent.
 
 ## Troubleshooting
 
@@ -237,6 +249,7 @@ repository with a plans dir and a check fails, and then at most three lines.
 | A ticket made in a worktree is not found | The plans dir is in the main checkout. A worktree's own plans dir is used only while the main checkout has none (`plans.shadowed` names one that is no longer used). |
 | `npx: not found` in IDE or background sessions | figma and jira start through `bin/with-secrets`: set `JAIMINHO_EXTRA_PATH` in the secrets file to the directory that holds `npx` (several: separate them with `:`). playwright does not use the wrapper: Claude Code starts its exact `npx @playwright/mcp@latest ...` command, which must stay identical for the de-duplication against project copies, so `JAIMINHO_EXTRA_PATH` does not reach it. Make `npx` visible to the process that launches Claude Code: start the IDE or daemon from a login shell, or add the Node `bin` directory to `PATH` in the file your desktop session reads (for example `~/.profile`), then restart it. |
 | Warning `--vision option is deprecated` from playwright | Expected. The plugin uses exactly `npx @playwright/mcp@latest --headless --vision --isolated` so that projects defining the same command de-duplicate against it. |
+| Session stopped waiting for the automated review | The wait budget (30 minutes by default) ran out before the bot posted its review; `05-pr.md` records the minutes waited and the last state seen. Run `/jaiminho:workflow <KEY>` again once the bot has posted (or right away, to wait again with a full budget). To wait longer, raise `Max wait for automated PR review` in the adapter or in the ticket's Overrides. Exit 4 from `wait-review.sh`: install and log in to `gh` (GitHub) or `glab` (GitLab). |
 | `mcp.plaintext-credential`, `mcp.server-log-credential` | A project `.mcp.json` holds a token in plain text, or a project server writes it to a debug log. Move the token to the secrets file, delete the log, rotate the token. |
 
 ## Metrics
@@ -263,7 +276,7 @@ earlier manual analysis.
 plugins/jaiminho/                 skills, agents, hooks, MCP servers, templates, stack packs
 plugins/jaiminho/bin/             scripts the skills, the doctor and the hook share: plans-dir.sh,
                                   exclude-plans-dir.sh, adapter-lint.py, doc-check.py, doctor.sh/doctor.py,
-                                  probe.sh, with-secrets, setup-stub.cjs
+                                  probe.sh, wait-review.sh/wait-review.py, with-secrets, setup-stub.cjs
 plugins/jaiminho-jira/            Jira MCP server, bin/jira-launch.cjs, bin/with-secrets and
                                   bin/setup-stub.cjs (identical copies)
 bin/install.sh                    install, re-run, uninstall

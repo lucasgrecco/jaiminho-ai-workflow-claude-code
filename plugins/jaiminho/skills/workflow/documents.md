@@ -20,7 +20,8 @@ section holds the user's words verbatim, and `approval_sha256` equals the docume
 body hash (`doc-check doc` prints `approval_check=match`); a later session resumes after that
 gate without asking again (SKILL.md section 2). The body hash covers the text below the front
 matter without the sections only the judge writes (Approval, Commit, Judge verification, Judge
-disposition), so recording the answer does not change it, and any other edit does.
+disposition, Automated review), so recording the answer does not change it, and any other edit
+does.
 
 The ticket file's front matter (template `templates/ticket.md`, written by
 `/jaiminho:ticket`): `ticket`, `title`, `tracker_url`, `site`, `created`, `status`. Its
@@ -70,7 +71,8 @@ outline, with no word cap; a section that does not apply is still one line,
 Each document ends with a `Judge verification` section that only the judge writes: what
 was re-run, the result, and corrections made. Apart from the front matter, the Approval
 section and that section, the judge writes nothing in a subagent's document except a
-verifier's report saved verbatim with its Judge disposition, and the Commit section of `04`.
+verifier's report saved verbatim with its Judge disposition, the Commit section of `04` and the
+Automated review section of `05`.
 
 ## 01-functional-analysis.md
 
@@ -223,10 +225,19 @@ are the developer's steps. Push command: <command>.
 ## Changes                   per FR
 ## Test plan                 checks run, with results
 ## For QA                    open items, recorded failures not accepted by anyone, deploy notes
+
+## Automated review          judge only; option "Wait for automated PR review" (steps.md, Options)
+State: <done | pending, no PR yet | pending, review not posted | failed>, <YYYY-MM-DD>
+PR: <URL>. Reviewer: <login>. Since: <time>. Waited: <minutes> min in <calls> calls.
+Last observed: <the last observed line of wait-review.sh>      (pending or failed)
+| # | Comment (URL) | Verdict: accepted or declined | Reason | Follow-up commit |
 ```
 
 In English. Every statement maps to evidence in 04 or to the diff. Small ticket: under 250
-words, each section a few lines; For QA still lists every open item.
+words, each section a few lines; For QA still lists every open item. The Automated review
+section is the judge's, written after the PR exists; it does not count toward the budget. Its
+`State:` line is what the workflow resumes from (SKILL.md section 2): anything but `done` with
+the option on resumes at the wait. An older `05` may call it `PR review`.
 
 ## 06-tracker-comment.md
 

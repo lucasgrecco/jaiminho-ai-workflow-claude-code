@@ -300,6 +300,7 @@ with a changelog note):
 | Plan review by an independent agent (step 2) | yes |
 | Tracker comment draft (after step 7) | no |
 | Wait for automated PR review | yes when a review bot is configured (`.coderabbit.yml`, a review workflow), else no |
+| Max wait for automated PR review | 30 (whole minutes the workflow waits for the review bot once the PR is open) |
 
 Then the profile question, unless the Tools rows already hold the user's answer (`not used`
 rows with Source `user`): "Which profiles do you use in this project? (work, personal, both)",

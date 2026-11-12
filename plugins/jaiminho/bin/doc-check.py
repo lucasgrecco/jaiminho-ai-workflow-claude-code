@@ -10,8 +10,9 @@ doc     Front matter, body hash, approval state and word count of one document. 
           front_matter=yes|no, status, approval, approved_on, approval_sha256 (as recorded),
           body_sha256, approval_check, words, and ticket_check with --ticket.
         The body is the text below the front matter without the sections only the judge writes:
-        a level-2 heading starting with Approval, Commit, Judge verification or Judge disposition
-        (an optional "N. " prefix is allowed) runs to the next level-2 heading. body_sha256 is the
+        a level-2 heading starting with Approval, Commit, Judge verification, Judge disposition,
+        Automated review or PR review (its older name) (an optional "N. " prefix is allowed) runs
+        to the next level-2 heading. body_sha256 is the
         sha256 of that body; words counts the words in it.
         approval_check: match (approval approved or rejected, approved_on set, approval_sha256
         equal to body_sha256), mismatch (recorded hash differs: the body changed after the
@@ -34,7 +35,7 @@ import re
 import subprocess
 import sys
 
-JUDGE_SECTIONS = re.compile(r'^## +(?:\d+\.\s*)?(Approval|Commit|Judge verification|Judge disposition)\b', re.I)
+JUDGE_SECTIONS = re.compile(r'^## +(?:\d+\.\s*)?(Approval|Commit|Judge verification|Judge disposition|Automated review|PR review)\b', re.I)
 WORD = re.compile(r"[A-Za-z0-9_]+(?:['’.\-][A-Za-z0-9_]+)*")
 SMALL_BUDGET = {  # document name prefix -> words it must stay under
     '01-': 300,

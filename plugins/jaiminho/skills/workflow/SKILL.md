@@ -14,6 +14,7 @@ allowed-tools:
   - Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/doctor.sh:*)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/adapter-lint.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/doc-check.py *)
+  - Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/wait-review.sh *)
   - Edit(//**/.ai_plans/**)
   - Edit(//**/.ai_plan/**)
 ---
@@ -110,8 +111,9 @@ run `doc-check doc <file>` on `02` and `04` when they exist (with `--ticket <tic
 | 12 | `04` has `approval_check` other than `match` | Step 5 gate |
 | 13 | `04` has an empty `commit` | Step 6 |
 | 14 | `05-pr.md` missing | Step 7 |
-| 15 | An optional output the adapter turns on is missing | That option (`steps.md`, Options) |
-| 16 | Otherwise | Close the ticket (`steps.md`, Close) |
+| 15 | "Wait for automated PR review" is on and the Automated review section of `05-pr.md` is missing, or its `State:` is neither `done` nor `pending, no PR yet`: the PR exists and its automated review is pending, or an earlier run stopped waiting | The wait (`steps.md`, Options): find the PR and run `wait-review.sh` with a full budget. Never a stop, never a question first |
+| 16 | An optional output the adapter turns on is missing | That option (`steps.md`, Options) |
+| 17 | Otherwise | Close the ticket (`steps.md`, Close) |
 
 A **recorded approval** is `approval_check=match`: front matter `approval: approved`, the date
 in `approved_on`, `approval_sha256` equal to the document's current `body_sha256`, and the
@@ -139,8 +141,9 @@ folder to `IN-PROGRESS/` with `mv`. When the ticket closes, move it to `DONE/`. 
 For each step: read its section in `steps.md`, fill the brief from `briefs.md`, delegate,
 validate with the step's checklist, record, update `status`, and go to the next row of the
 table above. The only stops are: a gate the user has not answered, a stop row of the table
-(rows 1, 2 and 4), a failure you cannot resolve with the subagents, and the end. Your turn ends
-only at one of them.
+(rows 1, 2 and 4), a failure you cannot resolve with the subagents, the automated review once
+its wait budget is spent or `wait-review.sh` cannot run (`steps.md`, Options), and the end.
+Your turn ends only at one of them.
 
 **Delegation is blocking.** Use the Agent tool with `subagent_type` `jaiminho:analyst`,
 `jaiminho:implementer` or `jaiminho:verifier`, and wait for its result. Every brief, a
@@ -154,6 +157,12 @@ xhigh effort, and a `model` passed in the call overrides them. Subagents cannot 
 shipped in this plugin: paste what they need (outline, budgets, checklist, guardrails, skill
 text) into the brief.
 
+**The one permitted wait** is on an external reviewer, not on a subagent. With the option
+"Wait for automated PR review" on and a PR open, waiting for that review is required, attended
+or unattended: repeated foreground Bash calls of `wait-review.sh` (`steps.md`, Options) until
+the review is posted or the budget is spent, and no stop or question to the user before that.
+Waiting on a subagent through Monitor, sleep, a file watch or polling stays forbidden.
+
 **Validation.** A subagent's report is a claim, not a result. Check every item of the
 step's checklist. Re-run at least three of the strongest claims yourself (open the
 `file:line`, run the command, fetch the URL) and record what you re-ran in the document's
@@ -163,8 +172,8 @@ correction needed; after two failed rounds on the same defect, record it and sto
 
 **Judge edits.** In a document a subagent wrote, you edit only the front matter, the Approval
 section and the Judge verification section. You also save a verifier's report verbatim (`03`,
-section 9 of `04`) with your Judge disposition after it, and write the Commit section of `04`
-at step 6. Every other correction, however small (a wrong citation, a word too many, a typo),
+section 9 of `04`) with your Judge disposition after it, write the Commit section of `04`
+at step 6, and write the Automated review section of `05` (`steps.md`, Options). Every other correction, however small (a wrong citation, a word too many, a typo),
 goes back to the subagent that wrote the document.
 
 ## 4. Approval gates (steps 3 and 5)
@@ -246,10 +255,12 @@ again. A gate without a recorded approval is handled like this:
 
 At every stop, the stop after step 4 (gate 5) and every stop before step 1 included, the
 chat output is exactly these four lines, in the user's language: no preamble, no summary
-before or after them, no tables, no extra bullets.
+before or after them, no tables, no extra bullets. Steps are numbered 1 to 7 only; the wait
+for the automated PR review is named "automated review", never a step number, and its stop
+names the resume command, `/jaiminho:workflow <KEY>`, in "Needed from you".
 
 ```
-<KEY>: <stopped before step 1 | stopped at step N gate | rejected at step N | step N failed | done>. <one-sentence result>
+<KEY>: <stopped before step 1 | stopped at step N gate | stopped at automated review | rejected at step N | step N failed | done>. <one-sentence result>
 Re-checked: <the evidence you re-ran, one line, or "nothing">
 Needed from you: <the decisions or answers, one line, or "nothing">
 Documents: <ticket folder path, or "none">

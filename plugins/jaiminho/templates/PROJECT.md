@@ -96,6 +96,11 @@ A "|" inside a cell is written "\|".
 | Plan review by an independent agent (step 2) | yes | assumed |
 | Tracker comment draft (after step 7) | no | assumed |
 | Wait for automated PR review | no | assumed |
+| Max wait for automated PR review | 30 | assumed |
+
+<!-- Max wait for automated PR review: whole minutes the workflow waits, polling, for the automated reviewer
+     once the PR is open (1 to 1440). Without this row the budget is 30. A ticket's Overrides may say
+     "Max wait for automated PR review: <minutes>". -->
 
 ## Tools
 

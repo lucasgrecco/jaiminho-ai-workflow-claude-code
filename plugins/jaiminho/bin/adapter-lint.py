@@ -12,7 +12,9 @@ Exit codes:
 Checks: front matter keys and values, the title, required sections and their order,
 table columns, required rows, allowed Source and Status values, consistency between
 Source, Status and Checked, date formats, dated bullets, and a heuristic scan that
-fails on anything that looks like a secret. A secret finding names the line and the
+fails on anything that looks like a secret. Workflow options: the yes/no rows must say yes or
+no; the optional row 'Max wait for automated PR review' holds whole minutes (1 to 1440) and,
+when absent, means the default of 30 minutes. A secret finding names the line and the
 kind of secret, never the value.
 
 Tools rows: a proven row names exactly one provider (one MCP server prefix or one CLI)
@@ -63,6 +65,12 @@ REQUIRED_ROWS = {
 
 YES_NO_OPTIONS = ("Worktree per ticket", "Plan review by an independent agent (step 2)",
                   "Tracker comment draft (after step 7)", "Wait for automated PR review")
+
+# Optional Workflow options row: whole minutes the workflow waits for the automated reviewer.
+# Absent means MAX_WAIT_DEFAULT; it is never a required row, so older adapters stay clean.
+MAX_WAIT_OPTION = "Max wait for automated PR review"
+MAX_WAIT_DEFAULT = 30
+MAX_WAIT_RE = re.compile(r"^(\d{1,4})(?: ?(?:min|minutes))?$")
 
 NOT_USED = "not used"
 NO_PROVIDER = ("none", "unknown", "not used", "-", "")
@@ -535,6 +543,11 @@ class Linter:
                     v = row["Value"]
                     if k in YES_NO_OPTIONS and v not in ("yes", "no"):
                         self.err(ln, "Workflow options: '%s' must be yes or no" % k)
+                    if k == MAX_WAIT_OPTION:
+                        m = MAX_WAIT_RE.match(v)
+                        if not m or not 1 <= int(m.group(1)) <= 1440:
+                            self.err(ln, "Workflow options: '%s' must be a whole number of minutes from 1 to 1440, "
+                                         "e.g. %d (the default when the row is absent)" % (k, MAX_WAIT_DEFAULT))
 
         for ln, row in t.get("Sites and URLs", []):
             name = "Sites and URLs"
