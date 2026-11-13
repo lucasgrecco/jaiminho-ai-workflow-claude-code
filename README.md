@@ -32,7 +32,8 @@ or waiting for your answer. Figures from the pilot on small tickets: steps 1 to 
 minutes and about 2 to 3 dollars; onboarding a Drupal multisite takes 5 to 8 minutes and 2 to 3
 dollars. A trivial ticket (one file, an exact new value; measured on a one-line CSS change) takes
 about 2 minutes and 0.8 to 1.2 dollars to its approval gate, and about 2 minutes and 1 dollar for
-the commit and PR text after you approve. Every subagent runs on Opus at xhigh effort; the session
+the commit and PR text after you approve (measured before the push, the PR and steps 8 to 10
+were part of the workflow). Every subagent runs on Opus at xhigh effort; the session
 itself runs on your default model.
 
 ## Requirements
@@ -197,8 +198,15 @@ ticket folder `<plans dir>/<KEY>/` holds one document per step; each carries fro
 | 3 Plan approval | you | `02` front matter | yes |
 | 4 Implementation with tests | implementer, then verifier | code on the ticket branch, `04-implementation-report.md`, `evidence/` | no |
 | 5 Implementation approval | you | `04` front matter | yes |
-| 6 Commit | implementer | one commit with exactly the plan's files; `commit` recorded in `04` | no |
-| 7 PR text | analyst, then verifier (claim audit) | `05-pr.md`, optional `06-tracker-comment.md` (a draft you paste, never posted) | no |
+| 6 Commit and push | implementer | one commit with exactly the plan's files, pushed with `git push -u origin <branch>`; `commit` and `pushed` recorded in `04` | no |
+| 7 PR | analyst, verifier (claim audit), then implementer | `05-pr.md`, optional `06-tracker-comment.md` (a draft you paste, never posted), then the PR opened from the audited text; its URL in `05` | no |
+| 8 Automated review | the session waits | each review comment with a verdict, in `05` | only when the wait budget is spent |
+| 9 Review fixes | you, then implementer and verifier | your decision on the comments judged valid; the fixes committed and pushed; one more review | yes, when a comment is judged valid |
+| 10 Validation on dev | you merge; verifier | `07-dev-validation.md`: proof that dev runs the change, each acceptance criterion checked there | yes, until the PR is merged and deployed |
+
+Before step 1 the workflow reads the ticket and sets its size (step 0). The ticket is `done`
+only after step 10: never without a PR, never with the review pending. The workflow never
+merges and never deploys.
 
 Rules the skills enforce, from `docs/contract.md`:
 
@@ -231,22 +239,30 @@ Rules the skills enforce, from `docs/contract.md`:
   It is checked with `doc-check.py chat` before it is printed.
 
 Workflow options (language of the documents, worktree per ticket, independent plan review, tracker
-comment draft, wait for the automated PR review and its maximum wait) are rows of the adapter's
+comment draft, wait for the automated PR review and its maximum wait, push and open the PR,
+validate on dev after deploy) are rows of the adapter's
 Workflow options table and can be overridden per ticket in the ticket file. The tracker comment
 draft option writes `06-tracker-comment.md` after the PR text, a draft for you to paste into the
 tracker; the workflow never posts it.
 
-With "Wait for automated PR review" on and the PR open after step 7, the session waits for the
-review bot (CodeRabbit by default) instead of stopping: it calls
-`plugins/jaiminho/bin/wait-review.sh <PR number or URL>` in the foreground, at most 9 minutes per
-call to stay under the Bash tool's 10-minute limit, until the review is posted, then assesses each
-comment in the Automated review section of `05-pr.md` and closes the ticket. The budget is 30
-minutes, set per project with the Workflow options row `Max wait for automated PR review` (whole
-minutes) or per ticket with the Overrides line `Max wait for automated PR review: <minutes>`. Only
-when it is spent does the session stop at "automated review", with the ticket at `status: pr`, and
-name the command that resumes the wait. The script reads through `gh` or `glab` and exits 0 when
-the review is posted, 3 when its time runs out, 4 when neither CLI is installed. This is the one
-wait the workflow allows; it never waits on a subagent.
+With "Wait for automated PR review" on, step 8 waits for the review bot (CodeRabbit by default)
+once the PR is open: it calls `plugins/jaiminho/bin/wait-review.sh <PR number or URL>` in the
+foreground, at most 9 minutes per call to stay under the Bash tool's 10-minute limit, until the
+review is posted, then gives each comment a verdict in the Automated review section of `05-pr.md`.
+The budget is 10 minutes, set per project with the Workflow options row `Max wait for automated PR
+review` (whole minutes) or per ticket with the Overrides line `Max wait for automated PR review:
+<minutes>`. Only when it is spent does the session stop at step 8, with the ticket at `status: pr`,
+and name the command that resumes the wait. The script reads through `gh` or `glab` and exits 0
+when the review is posted, 3 when its time runs out, 4 when neither CLI is installed. This is the
+one wait the workflow allows; it never waits on a subagent. Comments judged valid go to you
+first (step 9); approved fixes are committed and pushed and the review is awaited once more.
+
+"Push and open the PR" and "Validate on dev after deploy" are optional rows, `yes` when absent.
+Set the first to `no` in a project where the push and the PR are yours: the workflow stops with
+the PR text ready and goes on once your PR exists. With the second on, after you merge the PR
+and dev is deployed, run `/jaiminho:workflow <KEY>` again: a verifier checks the change on the
+`dev` row of the adapter's Sites and URLs (the workflow asks for the address when there is
+none), and the ticket closes only when that passes.
 
 ### Sizes
 
@@ -288,7 +304,7 @@ repository with a plans dir and a check fails, and then at most three lines.
 | A ticket made in a worktree is not found | The plans dir is in the main checkout. A worktree's own plans dir is used only while the main checkout has none (`plans.shadowed` names one that is no longer used). |
 | `npx: not found` in IDE or background sessions | figma and jira start through `bin/with-secrets`: set `JAIMINHO_EXTRA_PATH` in the secrets file to the directory that holds `npx` (several: separate them with `:`). playwright does not use the wrapper: Claude Code starts its exact `npx @playwright/mcp@latest ...` command, which must stay identical for the de-duplication against project copies, so `JAIMINHO_EXTRA_PATH` does not reach it. Make `npx` visible to the process that launches Claude Code: start the IDE or daemon from a login shell, or add the Node `bin` directory to `PATH` in the file your desktop session reads (for example `~/.profile`), then restart it. |
 | Warning `--vision option is deprecated` from playwright | Expected. The plugin uses exactly `npx @playwright/mcp@latest --headless --vision --isolated` so that projects defining the same command de-duplicate against it. |
-| Session stopped waiting for the automated review | The wait budget (30 minutes by default) ran out before the bot posted its review; `05-pr.md` records the minutes waited and the last state seen. Run `/jaiminho:workflow <KEY>` again once the bot has posted (or right away, to wait again with a full budget). To wait longer, raise `Max wait for automated PR review` in the adapter or in the ticket's Overrides. Exit 4 from `wait-review.sh`: install and log in to `gh` (GitHub) or `glab` (GitLab). |
+| Session stopped waiting for the automated review | The wait budget (10 minutes by default) ran out before the bot posted its review; `05-pr.md` records the minutes waited and the last state seen. Run `/jaiminho:workflow <KEY>` again once the bot has posted (or right away, to wait again with a full budget). To wait longer, raise `Max wait for automated PR review` in the adapter or in the ticket's Overrides. Exit 4 from `wait-review.sh`: install and log in to `gh` (GitHub) or `glab` (GitLab). |
 | `mcp.plaintext-credential`, `mcp.server-log-credential` | A project `.mcp.json` holds a token in plain text, or a project server writes it to a debug log. Move the token to the secrets file, delete the log, rotate the token. |
 
 ## Metrics

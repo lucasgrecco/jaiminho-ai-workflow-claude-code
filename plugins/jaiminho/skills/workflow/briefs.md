@@ -5,7 +5,7 @@ Fill every `{{...}}` field. A field with nothing to put in it says `none`, never
 Paste content, not paths to plugin files: subagents cannot read files shipped in the
 plugin. Paths inside the project are fine. Every brief carries the golden-rule block, the
 Proportion rule, the ticket's size and its budgets, and the Commands rule: the common header
-for most roles, its own lines for the commit brief. Each brief, a revision or a fix round
+for most roles, their own lines for the commit and push brief and the PR brief. Each brief, a revision or a fix round
 included, goes in one new Agent call with `run_in_background: false` that you wait for: never
 in the background, never through SendMessage. The trivial path's briefs ("Implementer,
 trivial", "Implementer, trivial commit", "Implementer, trivial restore") are in `trivial.md`
@@ -309,29 +309,64 @@ Findings to fix, verbatim, with the judge's disposition:
 User requests, verbatim, if any: {{list or none}}
 
 Task: fix exactly these, add or adjust tests, re-run the checks, and update the affected
-sections of 04-implementation-report.md with a dated note per fix, within the budget. Do not
-commit. Leave `git status --porcelain` showing only the plan's files. Run
+sections of 04-implementation-report.md with a dated note per fix, within the budget. At step 9
+the findings are the automated review's comments the user approved, verbatim with their URLs.
+Do not commit or push. Leave `git status --porcelain` showing only the plan's files. Run
 `python3 {{doc-check path}} claims` on 04 and fix every flag in the sections you wrote.
 ```
 
-## Implementer, commit
+## Implementer, commit and push
 
 ```
 {{golden-rule block}}
 
-Repository: {{path}}, branch {{branch}}. The user approved the implementation on {{date}}.
+Repository: {{path}}, branch {{branch}}. The user approved {{the implementation | these review
+fixes}} on {{date}}.
 Ticket size: {{small | standard}}. Proportion (rule 11): sized to the ticket, nothing
 skipped, nothing padded; the commit is exactly the approved files and message.
-Commands: only git add of the listed files, git commit, git show and git status.
+Commands: only git add of the listed files, git commit, git show, git status, and the push
+line below when it names a command.
 
-Commit exactly these files: {{list}}
+Commit exactly these files: {{list, or "none: already committed at <hash>"}}
 Message, verbatim:
 <<<
 {{message}}
 >>>
+Push: {{`git push -u origin <branch>`, exactly this command | none: do not push}}
 
-Do not push. Do not stage anything else, and nothing under the plans dir. Report the hash,
-`git show --stat HEAD`, and anything a hook changed or rejected, as the commands printed it.
+Do not stage anything else, and nothing under the plans dir. Never skip hooks, never
+force-push, never push another branch. If the push is refused, stop and report its output:
+do not retry with other arguments. Report the hash, `git show --stat HEAD`, the output of the
+push, and anything a hook changed or rejected, as the commands printed it.
+```
+
+## Implementer, open PR
+
+Step 7, part 4, and the trivial path. The judge has already looked for a PR of this branch
+and found none.
+
+```
+{{golden-rule block}}
+
+Repository: {{path}}, branch {{branch}}, pushed at {{hash}}. The user approved the
+implementation on {{date}}; the PR text was audited.
+Ticket size: {{trivial | small | standard}}. Proportion: nothing padded.
+Commands: only the PR command below, {{tool}} pr view (or mr view) of the PR it creates, and
+writing the body file. Nothing else: no push, no merge, no edit of the PR after it exists, no
+label, reviewer or assignee, no comment. Trackers are read-only.
+
+1. Write the body file {{ticket folder}}/evidence/pr-body.md: the lines of
+   {{ticket folder}}/{{05-pr.md | 01-change.md}} from {{"## Summary" up to the line before
+   "## Judge verification" | the line after "Title:" in "## PR" to the end of that section}},
+   verbatim, then an empty line and this last line:
+   {{attribution line: 🤖 Generated with [Claude Code](https://claude.com/claude-code)}}
+   No judge section, no screenshot, nothing added or reworded.
+2. Open the PR, exactly:
+   {{gh pr create --base <target branch> --head <branch> --title "<title of 05>" --body-file <body file>
+     | glab mr create --target-branch <target branch> --source-branch <branch> --title "<title>" --description "$(cat <body file>)" --yes}}
+3. If the tool refuses, stop and report its output; do not retry with other arguments.
+Report: the PR URL and number, and the output of
+{{gh pr view <number> --json url,state,title,baseRefName,headRefName,headRefOid}}.
 ```
 
 ## Analyst, PR text
@@ -366,4 +401,33 @@ exists, in the claim form. No claim beyond what 04 and 05 prove. Do not post it:
 comment, transition or edit anything in a tracker. Before you report, run
 `python3 {{doc-check path}} claims` on 06 (the judge runs it after you either way) and fix
 every flag.
+```
+
+## Verifier, dev validation
+
+Step 10, after the PR is merged. One call; the report is saved by the verifier's own reply:
+the judge writes `07-dev-validation.md` from it verbatim, then its Judge verification.
+
+```
+{{common header}}
+
+Environment: dev only, {{the dev address from the adapter}}. Access: {{how to get in, from the
+adapter's Access rows, never the secret}}.
+PR: {{URL}}, merged at {{time}}, merge commit {{hash}}.
+Acceptance criteria: {{ticket folder}}/01-functional-analysis.md, section of the criteria
+(trivial: the one check of 01-change.md).
+What changed and how it was tested: {{ticket folder}}/05-pr.md, Changes and Test plan.
+Widths and states to check: {{from the adapter and 02, or none}}.
+
+Read-only on dev: HTTP requests and a browser. Nothing that writes there: no form that
+stores data, no cache clear, no drush or ssh command that changes state, no deploy.
+
+Task:
+1. Prove that dev runs the change: a value, an asset or markup that this change introduces,
+   observed on dev now. "The PR is merged" and "the pipeline ran" are not proof. If dev does
+   not show it, stop: result not-deployed, with what dev shows instead.
+2. For each acceptance criterion: the check on dev and its result, at each required width
+   and state; or "not observable on dev" with the reason.
+3. Reply with the document below, complete, and nothing else:
+{{outline of 07-dev-validation.md}}
 ```

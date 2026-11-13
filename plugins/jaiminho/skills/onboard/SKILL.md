@@ -303,11 +303,22 @@ not in this list and are never dropped):
 | Plan review by an independent agent (step 2) | yes |
 | Tracker comment draft (after step 7) | no |
 | Wait for automated PR review | yes when a review bot is configured (`.coderabbit.yml`, a review workflow), else no |
-| Max wait for automated PR review | 30 (whole minutes the workflow waits for the review bot once the PR is open) |
+| Max wait for automated PR review | 10 (whole minutes the workflow waits for the review bot once the PR is open) |
+| Push and open the PR | yes (after the user approves the implementation, the workflow pushes the ticket branch and opens the PR; `no` when the push and the PR are the developer's in this project) |
+| Validate on dev after deploy | yes (the ticket closes only after the merged change is checked on dev; `no` when the project has no dev environment the workflow can reach) |
 
 "Tracker comment draft" `yes` means the workflow writes `06-tracker-comment.md`, a draft the user
 pastes into the tracker; the workflow never posts it and never writes to a tracker. Say so when
 you ask the question.
+
+Ask "Push and open the PR" and "Validate on dev after deploy" as one question about the
+project's flow: "After you approve the implementation, the workflow pushes the branch, opens
+the PR, waits for the review bot, and after your merge validates the change on dev. Is that
+this project's flow?" The workflow never merges and never deploys; say so. With "Validate on
+dev after deploy" `yes` and no Sites and URLs row whose Environment is `dev`, ask for the dev
+address of each site in scope and write it as a row with Source `user`; with no answer, write
+a Pending questions row: the workflow asks again at step 10. Unattended: both rows `yes`,
+Source `assumed`, and a Pending questions row.
 
 Never ask about, and never write, the optional rows `Trivial path` (default `yes`) and `Largest
 size without asking` (default `trivial`): absent, they mean their defaults, and a new adapter

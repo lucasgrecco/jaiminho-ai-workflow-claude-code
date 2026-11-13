@@ -105,7 +105,7 @@ import re
 import subprocess
 import sys
 
-JUDGE_SECTIONS = re.compile(r'^## +(?:\d+\.\s*)?(Approval|Commit|Judge verification|Judge disposition|Claim audit|Automated review|PR review|PR(?=\s*$))\b', re.I)
+JUDGE_SECTIONS = re.compile(r'^## +(?:\d+\.\s*)?(Approval|Commit|Judge verification|Judge disposition|Claim audit|Pull request|Automated review|PR review|PR(?=\s*$))\b', re.I)
 EVIDENCE_SECTION = re.compile(r'^## +(?:\d+\.\s*)?Evidence\s*$', re.I)
 PR_SECTION = re.compile(r'^## +(?:\d+\.\s*)?PR\s*$', re.I)
 WORD = re.compile(r"[A-Za-z0-9_]+(?:['’.\-][A-Za-z0-9_]+)*")
@@ -114,6 +114,7 @@ SMALL_BUDGET = {  # document name prefix -> words it must stay under
     '02-': 400,
     '04-': 500,
     '05-': 250,
+    '07-': 200,
 }
 EVIDENCE_MAX = 5
 TRIVIAL_DOC = '01-change.md'

@@ -98,8 +98,10 @@ A "|" inside a cell is written "\|".
 | Worktree per ticket | no | assumed |
 | Plan review by an independent agent (step 2) | yes | assumed |
 | Tracker comment draft (after step 7) | no | assumed |
+| Push and open the PR | yes | assumed |
 | Wait for automated PR review | no | assumed |
-| Max wait for automated PR review | 30 | assumed |
+| Max wait for automated PR review | 10 | assumed |
+| Validate on dev after deploy | yes | assumed |
 
 <!-- Tracker comment draft (after step 7): yes writes <ticket folder>/06-tracker-comment.md, a draft for you to
      paste into the tracker. The workflow never posts it and never writes to the tracker.
@@ -109,8 +111,14 @@ A "|" inside a cell is written "\|".
          workflow may set without a ticket Override: small means trivial only through "Size: trivial" in
          the ticket's Overrides; standard means every ticket is standard unless its Overrides say otherwise.
      Max wait for automated PR review: whole minutes the workflow waits, polling, for the automated reviewer
-     once the PR is open (1 to 1440). Without this row the budget is 30. A ticket's Overrides may say
-     "Max wait for automated PR review: <minutes>". -->
+     once the PR is open (1 to 1440). Without this row the budget is 10. A ticket's Overrides may say
+     "Max wait for automated PR review: <minutes>".
+     Push and open the PR: yes | no (absent: yes). yes: after you approve the implementation the workflow
+       pushes the ticket branch and opens the PR. no: the push and the PR are yours; the workflow stops with
+       the PR text ready and goes on once your PR exists.
+     Validate on dev after deploy: yes | no (absent: yes). yes: after you merge the PR and dev is deployed,
+       the workflow checks the change on the dev row of Sites and URLs, and closes the ticket only then.
+     The workflow never merges a PR and never deploys. -->
 
 ## Tools
 

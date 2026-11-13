@@ -14,7 +14,8 @@ Common to every step:
   comments, transitions, assigns or edits.
 - Size (rule 11): set once, before the first brief, as SKILL.md (section 1, item 8) and
   `documents.md` (Size) define it, and put the size, its reason and, for a small ticket, the
-  budgets in every brief. A `trivial` ticket runs `trivial.md` instead of these steps, the
+  budgets in every brief. This classification is step 0: it reads the ticket, the tracker
+  issue and the adapter, and nothing else. A `trivial` ticket runs `trivial.md` instead of these steps, the
   one exception to "nothing is skipped" (contract 17). A `small` ticket gets one verifier
   round per review, a further round only for an accepted BLOCKING finding, and one analyst
   call for steps 1 and 2 (step 1 below). Nothing else is skipped: every step, gate, check and
@@ -260,7 +261,7 @@ step 3, in `04`, and on approve also `tree_sha256`: what `doc-check tree <reposi
 Unattended: record the pending items, keep `approval: pending`, status
 `implementation-approval`, and stop.
 
-## Step 6: Commit (implementer)
+## Step 6: Commit and push (implementer)
 
 **Before the brief**: `doc-check tree <repository> -- <files of 04>` must print the
 `tree_sha256` recorded at gate 5. A different value means the files changed after the user
@@ -270,11 +271,16 @@ approved them: do not commit; set `04` to `approval: pending` with `approved_on`
 **Legacy `04`** (written without front matter, approved at the gate this run or before): when
 `git status --porcelain -- <the plan's files>` shows them modified, commit them as below;
 otherwise they are already committed: record the current `git rev-parse HEAD` as `commit` and
-`head`, and skip the brief.
+`head`, and send the brief with the push only.
 
-**Brief**: "Implementer, commit" with the message and the file list. The message follows
-the adapter's "Commit message convention", is in English, and describes what the approved
-report says was delivered. The file list is exactly `files` from `04`.
+**Brief**: "Implementer, commit and push" with the message, the file list and the push line.
+The message follows the adapter's "Commit message convention", is in English, and describes
+what the approved report says was delivered. The file list is exactly `files` from `04`. The
+push line is `git push -u origin <branch>`, always with `-u origin <branch>`: a branch made
+for a worktree can track `origin/<default branch>`, and a bare `git push` is then refused or
+goes to the wrong branch. With the option "Push and open the PR" `no` (Options), the push
+line is `none` and the implementer commits only. A resumed run with `commit` recorded and
+`pushed` empty sends the brief with the push only.
 
 **Re-check yourself**:
 - `git log -1 --format='%H%n%B'` and `git show --stat HEAD`: exactly the approved files,
@@ -283,17 +289,23 @@ report says was delivered. The file list is exactly `files` from `04`.
   and `doc-check tree <repository> --rev HEAD -- <files>` printing the recorded
   `tree_sha256`: the commit holds exactly the approved content.
 - `git status --porcelain` is clean for the touched files.
+- With the push: `git ls-remote --heads origin <branch>` prints the commit hash for
+  `refs/heads/<branch>`.
 
-**Record**: in `04` front matter `commit` and `head` (both the new commit hash), and a
-"Commit" section with the hash, the message and the `--stat`. Pushing and opening the PR are
-the user's actions unless the user asks for them in this session.
+**Record**: in `04` front matter `commit` and `head` (both the new commit hash) and, with the
+push, `pushed` (the hash `git ls-remote` printed); a "Commit" section with the hash, the
+message, the `--stat` and the `ls-remote` line.
+
+**The push fails** (rejected, a hook, no access): record the command's output in the Commit
+section, leave `pushed` empty, keep status `commit`, and stop with `step 6 failed` and the
+error in "Needed from you". Never force-push, never skip hooks, never push to another branch.
 
 **Next**: step 7.
 
-## Step 7: PR title and description (analyst, then verifier)
+## Step 7: PR text, then the PR (analyst, verifier, implementer)
 
-Three parts, run in this order; a resumed run starts at the first one not done (SKILL.md
-section 2, row 14).
+Four parts, run in this order; a resumed run starts at the first one not done (SKILL.md
+section 2, rows 14 and 15).
 
 1. **PR text.** Brief "Analyst, PR text" with the outline of `05-pr.md`, the final `04`, the
    commit hash and the adapter's "PR target and tool". Re-check yourself: every statement in
@@ -309,11 +321,137 @@ section 2, row 14).
    verbatim as the `## Claim audit` section of `05`, then a `## Judge disposition`. Accepted
    findings on the analyst's text go back to the analyst ("Analyst, revision"); fix your own
    sections yourself; then `doc-check claims` again on each document changed.
+4. **The PR.** The PR text is audited before it is published, so this part runs last.
+   - **Look for the PR first**, in every state, with the PR tool: for example
+     `gh pr list --head <branch> --state all --json number,url,state`, or
+     `glab mr list --source-branch <branch> --all`. The tool is the one the adapter's "PR
+     target and tool" names; when that row names more than one, the first that is installed
+     (`command -v`). Open or merged: record it, opened by the user. Closed without a merge:
+     stop with `step 7 failed`, the URL, and "Needed from you": reopen it or say what replaces
+     it. Never open a second PR for a branch that has one.
+   - **None, option "Push and open the PR" on** (the default): brief "Implementer, open PR".
+     Target branch: the adapter's "Default branch", unless "PR target and tool" names
+     another target. Title: the Title of `05`. Body: the lines of `05` from `## Summary` to
+     the line before `## Judge verification`, verbatim (Summary, Changes, Test plan, For QA,
+     Evidence, Inferred), then the attribution line of the brief. No judge section, no
+     screenshots. The body goes through a file under `<ticket folder>/evidence/`, never
+     through a quoted shell argument and never a file in the repository.
+   - **None, option off**: status `pr`, stop with `stopped at step 7`: the result says the PR
+     text is ready and the commit is not pushed; "Needed from you" names
+     `git push -u origin <branch>`, opening the PR with the text of `05`, and then
+     `/jaiminho:workflow <KEY>`. The ticket is never closed from here.
+   - **Re-check yourself**: `gh pr view <number> --json url,state,title,baseRefName,headRefName,headRefOid`
+     (or the `glab` equivalent): the head is the ticket branch at the hash in `pushed`, the
+     base is the target, the title is the one of `05`.
+   - **The PR cannot be opened** (no tool, no access, the tool refuses): record the output in
+     the Pull request section, keep status `pr`, stop with `step 7 failed` and the fix in
+     "Needed from you".
 
-**Record**: `05-pr.md` with its Claim audit and Judge disposition, `06` when the option is on.
+**Record**: `05-pr.md` with its Claim audit and Judge disposition, `06` when the option is on,
+and the `## Pull request` section of `05` (outline in `documents.md`; on the trivial path, of
+`01-change.md`): the URL, the state, base and head, who opened it, each with its `[J<n>]`.
 Status `pr`.
 
-**Next**: options, then close.
+**Next**: step 8 with "Wait for automated PR review" on; otherwise step 10.
+
+## Step 8: Automated PR review (wait)
+
+Runs only with the option "Wait for automated PR review" `yes` (adapter Workflow options, or
+ticket Overrides) and a PR recorded in the Pull request section. You write the Automated
+review section of `05-pr.md` (outline in `documents.md`; on the trivial path, of
+`01-change.md`), in the claim form like your other sections.
+
+- **Wait, attended or unattended.** This is the one permitted wait (SKILL.md section 3): you
+  wait for the reviewer, and you never stop to ask the user before the budget is spent. The
+  budget is the ticket's Overrides line `Max wait for automated PR review: <minutes>`, else
+  the adapter's Workflow options row `Max wait for automated PR review`, else 10 minutes. Each
+  wait is one foreground Bash call with `timeout: 600000` (never in the background, never with
+  sleep or Monitor):
+  `bash ${CLAUDE_PLUGIN_ROOT}/bin/wait-review.sh <PR number or URL> --max-minutes <m>`,
+  adding `--reviewer <login>` when the bot is not CodeRabbit (`coderabbitai[bot]`, the
+  default) and, in round 2, `--since <the fix commit hash>`. `m` is 9 while at least 9
+  minutes of the budget remain, then the rest: 10 minutes is 9 and 1, 30 is 9, 9, 9 and 3.
+  Repeat the call until it exits 0 or the budget is spent.
+- **Exit codes.** 0: the review is posted; the output lists the review state, the counts and
+  the URLs. 3: this call's time ran out with the review still pending; call again while
+  budget remains. 2, 4 or 5 (usage, no `gh`/`glab`, the PR cannot be read): write
+  `State: failed, <date>` and the script's line in the section, keep `status: pr`, and stop
+  with `step 8 failed` and the fix in "Needed from you".
+- **Review posted (exit 0).** Read the review comments with the PR tool the adapter names
+  (for example `gh api` on the PR's reviews, review comments and issue comments; the URLs
+  the script printed). Record each comment in the section with your verdict on it, accepted
+  (it names a defect in this change, and you checked it against the code: a `J<n>` row) or
+  declined, with the reason. No accepted comment: `State: done, <date>`, go to step 10. One
+  or more: `State: fixes, awaiting approval, <date>`, go to step 9.
+- **Budget spent.** Write `State: pending, review not posted, <date>`, the minutes waited
+  and the script's `last observed` line in the section; keep the ticket at `status: pr`; and
+  stop with the template of SKILL.md section 6: `<KEY>: stopped at step 8.` with the minutes
+  waited, and "Needed from you" naming the exact resume command, `/jaiminho:workflow <KEY>`,
+  to run once the reviewer has posted (a later run waits again with a full budget). The
+  ticket is never closed from here.
+
+## Step 9: Fixes from the automated review (gate, implementer, verifier)
+
+Runs when the Automated review section says `State: fixes, awaiting approval` or
+`State: fixes approved`. At most two rounds: the first review, and one more review after the
+fixes of the first are pushed. The section's `Round:` line says which one this is.
+
+1. **Gate.** The accepted comments go to the user before any code changes. Attended: ask with
+   `AskUserQuestion` in at most ten lines: each accepted comment (URL, the file, what would
+   change), and the comments you declined in one line; options approve all, choose, decline
+   all. Record the user's words verbatim in the section and `User: approved | declined` on
+   each comment's row. Unattended: keep the state, stop with `stopped at step 9 gate`. None
+   approved: `State: done, <date>`, go to step 10. One or more: `State: fixes approved, <date>`.
+2. **Fix round.** Brief "Implementer, fix round" with the approved comments verbatim and
+   nothing else to change; then one verifier round on the changed parts ("Verifier,
+   implementation", round 2 or later), its report appended to section 9 of `04` with your
+   Judge disposition. Re-check yourself: `git diff <commit>` touches only what the approved
+   comments name, and the test command passes. A fix that needs more than the comment asks
+   goes back to the user and is never made silently. On the trivial path the fix stays in the
+   one file; one that needs a second file is not made: it goes to the user in "Needed from
+   you" and the ticket stays at `status: pr`.
+3. **Commit and push.** Brief "Implementer, commit and push" with the files of the fix and a
+   message in the adapter's convention that names the review. Re-check as step 6. Record the
+   new hash on each fixed comment's row (Follow-up commit), as `head` and `pushed` of `04`,
+   and the fix commit in the section.
+4. **Next.** Round 1: write `Round: 2` and `State: pending, review not posted, <date>`, and
+   run step 8 once more, with a full budget and `--since` the fix commit. Round 2: no further
+   wait and no further review round: `State: done, <date>`, go to step 10. Comments of the
+   second review go through this gate once (parts 1 to 3) and then the section is `done`.
+
+## Step 10: Validation on dev after the deploy (verifier)
+
+Runs with the option "Validate on dev after deploy" on (the default; `no` in the adapter or
+the ticket's Overrides turns it off). The merge and the deploy are the user's: the workflow
+never merges a PR and never deploys.
+
+1. **Merged?** `gh pr view <number> --json state,mergedAt,mergeCommit` (or the `glab`
+   equivalent), a `J<n>` row. Not merged: status `dev-validation`, stop with
+   `stopped at step 10`: the result gives the PR URL and its state; "Needed from you": merge
+   the PR, wait for the deploy to dev, then `/jaiminho:workflow <KEY>`.
+2. **The dev address.** The adapter's Sites and URLs row for the dev environment of the
+   ticket's site. No such row: attended, ask the user for it and write the row with Source
+   `user` (rule 8); unattended, write a Pending questions row and stop with
+   `stopped at step 10` and the question in "Needed from you". Access to dev comes from the
+   adapter's Access rows; a secret is never written to a document or a brief.
+3. **Brief** "Verifier, dev validation" with the final `01` (the acceptance criteria), the
+   Changes and Test plan of `05`, the merge commit, the dev address and the outline of
+   `07-dev-validation.md`. On the trivial path: `01-change.md` and its one check. The
+   verifier writes no file: its reply is the document, and you save it verbatim as `07`.
+4. **Demand**: first, proof that dev runs the change: a value, asset or markup that the
+   change introduces, observed on dev (never "the pipeline ran" or "the PR is merged").
+   Then each acceptance criterion that can be observed on dev, at the required widths and
+   states when the ticket touches a page; a criterion that cannot be observed there is listed
+   with the reason. Read-only: requests and a browser, nothing that writes to dev. Front
+   matter `result: pass | not-deployed | fail`.
+5. **Re-check yourself**: fetch the proof of the deploy and one or more criteria yourself
+   (`J<n>` rows), then the Judge verification section of `07`, `doc-check claims` on it.
+6. **Result.** `pass`: `07` `status: final`, go to Close. `not-deployed` (dev does not show
+   the change yet): status `dev-validation`, stop with `stopped at step 10`; "Needed from
+   you": run `/jaiminho:workflow <KEY>` after the deploy; a later run writes `07` again.
+   `fail` (dev runs the change and a criterion fails): status `dev-validation`, stop with
+   `step 10 failed` and the failing criteria in "Needed from you". The ticket is never closed
+   on `not-deployed` or `fail`.
 
 ## Options (adapter Workflow options, or ticket Overrides)
 
@@ -322,45 +460,26 @@ Status `pr`.
   appended to the Claim audit section of `05` with its Judge disposition. The draft is never
   posted: the workflow never posts, comments, transitions or edits anything in a tracker. The
   chat says the draft is ready and where it is.
-- **Wait for automated PR review** (`yes`): applies only once the PR exists (the user opened
-  it, or asked you to). In chat this is "automated review", never a step number: the steps are
-  1 to 7. You write the Automated review section of `05-pr.md` (outline in `documents.md`;
-  on the trivial path, of `01-change.md`), in the claim form like your other sections.
-  - **Find the PR** with the PR tool the adapter names, for the ticket branch (for example
-    `gh pr list --head <branch> --state open --json number,url`, or
-    `glab mr list --source-branch <branch>`), or take the URL that section already records.
-    No PR yet: write `State: pending, no PR yet, <date>` in that section and go on to Close.
-  - **Wait, attended or unattended.** This is the one permitted wait (SKILL.md section 3):
-    with the option on and a PR open you wait for the reviewer, and you never stop to ask
-    the user before the budget is spent. The budget is the ticket's Overrides line
-    `Max wait for automated PR review: <minutes>`, else the adapter's Workflow options row
-    `Max wait for automated PR review`, else 30 minutes. Each wait is one foreground Bash call
-    with `timeout: 600000` (never in the background, never with sleep or Monitor):
-    `bash ${CLAUDE_PLUGIN_ROOT}/bin/wait-review.sh <PR number or URL> --max-minutes <m>`,
-    adding `--reviewer <login>` when the bot is not CodeRabbit (`coderabbitai[bot]`, the
-    default). `m` is 9 while at least 9 minutes of the budget remain, then the rest: 30
-    minutes is 9, 9, 9 and 3. Repeat the call until it exits 0 or the budget is spent.
-  - **Exit codes.** 0: the review is posted; the output lists the review state, the counts and
-    the URLs. 3: this call's time ran out with the review still pending; call again while
-    budget remains. 2, 4 or 5 (usage, no `gh`/`glab`, the PR cannot be read): write
-    `State: failed, <date>` and the script's line in the section, keep `status: pr`, and stop
-    as below with the fix in "Needed from you".
-  - **Review posted (exit 0).** Read the review comments with the PR tool the adapter names
-    (for example `gh api` on the PR's reviews, review comments and issue comments; the URLs
-    the script printed). Record each comment, and a verdict on it (accepted or declined, with
-    the reason), in the Automated review section, with `State: done, <date>`. Fixes go
-    through the user first, then "Implementer, fix round" and a verifier round; record the
-    follow-up commit hash in the section. Then Close.
-  - **Budget spent.** Write `State: pending, review not posted, <date>`, the minutes waited
-    and the script's `last observed` line in the section; keep the ticket at `status: pr`; and
-    stop with the template of SKILL.md section 6: `<KEY>: stopped at automated review.` with
-    the minutes waited, and "Needed from you" naming the exact resume command,
-    `/jaiminho:workflow <KEY>`, to run once the reviewer has posted (a later run waits again
-    with a full budget).
+- **Push and open the PR** (optional row; absent means `yes`): `yes`, the workflow pushes
+  the ticket branch at step 6 and opens the PR at step 7. `no`, for a project where the push
+  and the PR are the developer's: step 6 commits only, step 7 stops with the PR text ready
+  until the developer has opened the PR, and a later run takes that PR from part 4.
+- **Wait for automated PR review** (`yes`): steps 8 and 9. `no`: both are skipped. The row
+  `Max wait for automated PR review` is the budget of each wait, 10 minutes when absent.
+- **Validate on dev after deploy** (optional row; absent means `yes`): step 10. `no`: the
+  ticket closes after step 9 (after step 7 when the review wait is off too).
 
 ## Close
 
-Status `done`. Layout `board`: move the ticket folder to `DONE/`. Report the documents and
-the commit hash, in the template of SKILL.md section 6. With a tracker comment draft, the
-chat says it is ready to paste and names `06-tracker-comment.md`; it never says a comment is
-posted.
+Runs only when all of these hold, each checked from the documents, never assumed:
+
+- the Pull request section of `05-pr.md` (trivial: of `01-change.md`) records the PR's URL;
+- with "Wait for automated PR review" on, the Automated review section says `State: done`;
+- with "Validate on dev after deploy" on, `07-dev-validation.md` is final with `result: pass`.
+
+A ticket that fails one of them is not closed: go back to the table of SKILL.md section 2.
+
+Status `done`. Layout `board`: move the ticket folder to `DONE/`. Report the documents, the
+commit hash and the PR URL, in the template of SKILL.md section 6. With a tracker comment
+draft, the chat says it is ready to paste and names `06-tracker-comment.md`; it never says a
+comment is posted.

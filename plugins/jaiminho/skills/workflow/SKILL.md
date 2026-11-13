@@ -1,6 +1,6 @@
 ---
 name: workflow
-description: Run the jaiminho ticket workflow for one ticket. Functional analysis, technical plan, user approval, implementation with tests and independent verification, user approval, commit, PR text. The session is the judge and delegates every step to the jaiminho subagents. Resumes from the documents already in the ticket folder. Run as /jaiminho:workflow <KEY>.
+description: Run the jaiminho ticket workflow for one ticket. Size, functional analysis, technical plan, user approval, implementation with tests and independent verification, user approval, commit and push, PR, automated review and its fixes, validation on dev. The session is the judge and delegates every step to the jaiminho subagents. Resumes from the documents already in the ticket folder. Run as /jaiminho:workflow <KEY>.
 argument-hint: "<KEY>"
 disable-model-invocation: true
 allowed-tools:
@@ -25,7 +25,7 @@ Ticket: `$ARGUMENTS`
 
 You are the **judge**. Subagents do the work of every step; you brief them, check what they
 return against evidence, keep the ticket's bookkeeping, and hold the approval gates. You do
-not analyse, implement, review or commit yourself.
+not analyse, implement, review, commit, push or open a PR yourself.
 
 The first text you write in a run is the size line (section 1, item 8), or the stop of
 section 6 when the run stops earlier. Before it, only tool calls (an onboarding or ticket
@@ -107,7 +107,7 @@ Run each command on its own, not chained.
    step 1 (section 6): say that the ticket states no requirement and that the user adds one
    under User comments, or makes the tracker readable, and runs the workflow again. Never
    infer a requirement.
-8. **Size** (rule 11), set before the first brief: `trivial`, `small` or `standard`, in the
+8. **Size** (rule 11), step 0 of the workflow, set before the first brief: `trivial`, `small` or `standard`, in the
    ticket file's front matter as `size`, `size_reason` and `size_set_by` (`judge` or `user`).
    Run `doc-check size <ticket file> --adapter <adapter>`, adding `--text "<tracker
    description and acceptance criteria>"` when the tracker returned them. The first rule that
@@ -144,7 +144,9 @@ Read the front matter of each document in the ticket folder (outlines in `docume
 `01-change.md` when they exist (with `--ticket <ticket file>` when `approval: rejected`). The
 first row that matches decides. Rows 4a to 4e apply only to a ticket whose `size` is
 `trivial`; every other ticket, a legacy one written without `size` included, runs rows 1 to
-17 as before.
+20. "On" for an option means the adapter's Workflow options row, or the ticket's Override,
+says `yes`; the optional rows "Push and open the PR" and "Validate on dev after deploy" are
+on when absent.
 
 | # | Condition | Run |
 |---|---|---|
@@ -154,9 +156,9 @@ first row that matches decides. Rows 4a to 4e apply only to a ticket whose `size
 | 4 | No requirement text (section 1, item 7) and no `01` | Stop before step 1. |
 | 4a | `size: trivial`, and `01-change.md` missing, `status: draft`, or `approval: changes-requested` | Trivial change (`trivial.md`, Change) |
 | 4b | `size: trivial`, `01-change.md` final, `approval_check` other than `match`: the change is written and its gate is pending | Trivial gate |
-| 4c | `size: trivial`, approved (`approval_check=match`), `commit` empty: the commit is pending | Trivial commit and PR text |
+| 4c | `size: trivial`, approved (`approval_check=match`), and `commit` empty, or the push is on and `pushed` is empty | Trivial commit, push and PR text, from the part not done |
 | 4d | `size: trivial`, `commit` recorded, no `## PR` section | Trivial PR text (the PR part of the commit brief) |
-| 4e | `size: trivial`, otherwise: committed with its PR text | Rows 15 to 17 with `01-change.md` in place of `05-pr.md`: the automated review when on, then Close, `status: done` |
+| 4e | `size: trivial`, otherwise: committed with its PR text | Rows 15 to 20 with `01-change.md` in place of `05-pr.md` (and of `04` for `commit` and `pushed`): the PR, the automated review and its fixes when on, the validation on dev when on, then Close |
 | 5 | `01-functional-analysis.md` missing, or not `status: final` | Step 1 (small ticket: steps 1 and 2 in one analyst call, `steps.md` step 1) |
 | 6 | `02-technical-plan.md` missing, or not `status: final` | Step 2 |
 | 7 | `03-plan-review.md` is missing, and plan review is on or `02` has no recorded approval (`approval_check` other than `match`) | Step 2, review part: one verifier call, the plan review carrying the claim audit when plan review is on, the claim audit alone otherwise |
@@ -165,11 +167,14 @@ first row that matches decides. Rows 4a to 4e apply only to a ticket whose `size
 | 10 | `04-implementation-report.md` missing, or not `status: final` | Step 4 |
 | 11 | `04` has `approval: changes-requested` | Step 4, fix round with the user's requests |
 | 12 | `04` has `approval_check` other than `match` | Step 5 gate |
-| 13 | `04` has an empty `commit` | Step 6 |
+| 13 | `04` has an empty `commit`; or "Push and open the PR" is on and `04` has an empty `pushed` | Step 6, from the part not done |
 | 14 | `05-pr.md` missing; or the tracker comment draft option is on and `06-tracker-comment.md` is missing; or `05` has no `## Claim audit` section | Step 7, from its first part not done |
-| 15 | "Wait for automated PR review" is on and the Automated review section of `05-pr.md` is missing, or its `State:` is neither `done` nor `pending, no PR yet`: the PR exists and its automated review is pending, or an earlier run stopped waiting | The wait (`steps.md`, Options): find the PR and run `wait-review.sh` with a full budget. Never a stop, never a question first |
-| 16 | An optional output the adapter turns on is missing | That option (`steps.md`, Options) |
-| 17 | Otherwise | Close the ticket (`steps.md`, Close) |
+| 15 | `05` has no `## Pull request` section that records a PR URL | Step 7, part 4: look for the PR; none and "Push and open the PR" on: open it; none and the option off: stop at step 7. Never Close |
+| 16 | "Wait for automated PR review" is on and the Automated review section of `05` is missing, or its `State:` is `pending, review not posted` or `failed` | Step 8: run `wait-review.sh` with a full budget. Never a stop, never a question first |
+| 17 | "Wait for automated PR review" is on and `State:` is `fixes, awaiting approval` or `fixes approved` | Step 9, from its gate or from its fix round |
+| 18 | An optional output the adapter turns on is missing (the tracker comment draft turned on after step 7) | That option (`steps.md`, Options) |
+| 19 | "Validate on dev after deploy" is on and `07-dev-validation.md` is missing or its `result` is not `pass` | Step 10 |
+| 20 | Otherwise: the PR is recorded, the automated review is `done` or off, the validation on dev passed or is off | Close the ticket (`steps.md`, Close) |
 
 A **recorded approval** is `approval_check=match`: front matter `approval: approved`, the date
 in `approved_on`, `approval_sha256` equal to the document's current `body_sha256`, and the
@@ -185,9 +190,10 @@ Accept the older names `02-technical-analysis.md`, `03-adversarial-review.md` an
 `05-pr-message.md`.
 
 Set the ticket file's `status` to match the step you run: `analysis` (steps 1 and 2),
-`plan-approval`, `implementation`, `implementation-approval`, `commit`, `pr`, `done`, or
-`rejected`; on the trivial path `implementation` (the change), `implementation-approval` (its
-gate), `commit`, `pr` and `done`. If `status` and the documents disagree, the documents win:
+`plan-approval`, `implementation`, `implementation-approval`, `commit` (step 6), `pr` (steps 7
+to 9), `dev-validation` (step 10), `done`, or `rejected`; on the trivial path `implementation`
+(the change), `implementation-approval` (its gate), `commit`, `pr`, `dev-validation` and
+`done`. If `status` and the documents disagree, the documents win:
 fix `status` and say so.
 
 Layout `board`: before running any step on a ticket whose folder is in `TODO/`, move the
@@ -199,9 +205,11 @@ folder to `IN-PROGRESS/` with `mv`. When the ticket closes, move it to `DONE/`. 
 For each step: read its section in `steps.md`, fill the brief from `briefs.md`, delegate,
 validate with the step's checklist, record, update `status`, and go to the next row of the
 table above. A trivial ticket follows `trivial.md` instead, part by part. The only stops
-are: a gate the user has not answered (the trivial gate included), a stop row of the table
-(rows 1, 2 and 4), a failure you cannot resolve with the subagents, the automated review once
-its wait budget is spent or `wait-review.sh` cannot run (`steps.md`, Options), and the end.
+are: a gate the user has not answered (the trivial gate and the step 9 gate included), a stop
+row of the table (rows 1, 2 and 4), a failure you cannot resolve with the subagents (a push
+or a PR that fails included), step 7 when the PR is the developer's and not open yet, step 8
+once its wait budget is spent or `wait-review.sh` cannot run, step 10 while the PR is not
+merged or dev does not run the change yet, and the end.
 Your turn ends only at one of them.
 
 **Delegation is blocking.** Use the Agent tool with `subagent_type` `jaiminho:analyst`,
@@ -218,7 +226,7 @@ checklist, guardrails, skill text) into the brief.
 
 **The one permitted wait** is on an external reviewer, not on a subagent. With the option
 "Wait for automated PR review" on and a PR open, waiting for that review is required, attended
-or unattended: repeated foreground Bash calls of `wait-review.sh` (`steps.md`, Options) until
+or unattended: repeated foreground Bash calls of `wait-review.sh` (`steps.md`, step 8) until
 the review is posted or the budget is spent, and no stop or question to the user before that.
 Waiting on a subagent through Monitor, sleep, a file watch or polling stays forbidden.
 
@@ -235,21 +243,23 @@ it and stop for the user.
 
 **Claim audit.** A verifier audits every finished document claim by claim, your own sections
 included, inside the reviews that already run: `01` and `02` in the step 2 review (always,
-plan review on or off), `04` in the implementation review, `05` and `06` before step 7 closes
-(`steps.md`). An unsupported statement presented as fact is BLOCKING. The trivial path runs
+plan review on or off), `04` in the implementation review, `05` and `06` in step 7, before
+the PR is opened (`steps.md`). `07` is a verifier's own report: `doc-check claims` and your
+re-checks of step 10 are its audit. An unsupported statement presented as fact is BLOCKING. The trivial path runs
 no verifier (contract 17): there `doc-check claims`, `doc-check size --diff` and your own
 re-run of the check stand in for the audit, and the claim form binds you the same way.
 
 **Judge edits.** In a document a subagent wrote, you edit only the front matter, the Approval
 section and the Judge verification section. You also save a verifier's report verbatim (`03`,
 section 9 of `04`, the Claim audit section of `05`) with your Judge disposition after it,
-write the Commit section of `04` at step 6, and write the Automated review section of `05`
-(`steps.md`, Options). In `01-change.md` you write the front matter, Approval, Commit, Judge
-verification and Automated review sections; the implementer writes the rest, the PR section
+save the verifier's dev validation verbatim as `07` with your Judge verification after it,
+write the Commit section of `04` at step 6, and write the Pull request and Automated review
+sections of `05` (`steps.md`, steps 7 to 9). In `01-change.md` you write the front matter,
+Approval, Commit, Judge verification, Pull request and Automated review sections; the implementer writes the rest, the PR section
 included. Every other correction, however small (a wrong citation, a word too
 many, a typo), goes back to the subagent that wrote the document.
 
-## 4. Approval gates (steps 3 and 5, and the trivial gate)
+## 4. Approval gates (steps 3, 5 and 9, and the trivial gate)
 
 A gate is passed by the user, in a session, after seeing what they approve. Once that
 approval is recorded (section 2), every later session resumes after the gate without asking
@@ -272,13 +282,17 @@ again. A gate without a recorded approval is handled like this:
   never passes a gate; it continues past one only when the approval is already recorded.
 - A revision after `changes-requested`, or after the implementer found the plan wrong,
   resets the gate: `approval: pending`, `approved_on` and `approval_sha256` empty.
+- The step 9 gate (fixes the automated review asks for) is recorded in the Automated review
+  section, not in front matter: the user's words verbatim, `User: approved | declined` per
+  comment, and the `State:` line (`steps.md`, step 9). The same rules hold: only the user's
+  own answer approves a fix, and an unattended session stops at it.
 
 ## 5. Rules
 
 1. **Golden rule.** "Strong claims require strong evidence. Inference without proof is just
    prose." (the golden-rule skill, read first in every run). It binds the judge, the
    analyst, the implementer and the verifier alike. Every factual statement in a workflow
-   document (01, 02, 04, 05, 06), in the PR text, in the tracker comment draft and in the
+   document (01, 02, 04, 05, 06, 07), in the PR text, in the tracker comment draft and in the
    chat output is backed by evidence produced in this run and referenced in the text, or is
    marked as inferred; a statement with neither is not written. The form is the claim form
    of `documents.md`: `[E<n>]` to an Evidence row, `Inferred:` in "Inferred, not verified",
@@ -287,7 +301,7 @@ again. A gate without a recorded approval is handled like this:
    code at `file:line`, command output, HTTP response, reproduced test. A claim the ticket
    makes is a claim to verify, never a fact to repeat. You apply this to the subagents'
    reports, and to your own text: before you write a Judge verification, an Approval
-   section, a Judge disposition, the Automated review section or a question at a gate, and
+   section, a Judge disposition, the Pull request and Automated review sections or a question at a gate, and
    before you print the chat output, check each sentence against evidence recorded in the
    documents or produced by your own commands in this run. A sentence without it is deleted
    or rewritten as `Inferred: ...` or `Not verified: ...`.
@@ -334,8 +348,11 @@ again. A gate without a recorded approval is handled like this:
     gate before a commit hold for every size. Every brief carries the size and the budgets
     that apply.
 12. **Commands and artifacts.** Subagents run only the adapter's Run and verify commands,
-    the commands the approved plan names, and read-only inspection that executes no project
-    code (reading files, `git status`, `git diff`, `git log`, `git show`, `ls`, `grep`). A
+    the commands the approved plan names, the git and PR tool commands that a commit, push
+    or PR brief names (`git add`, `git commit`, `git push -u origin <branch>`, `gh pr create`
+    or its `glab` equivalent; never a force-push, never a merge), and read-only inspection
+    that executes no project code (reading files, `git status`, `git diff`, `git log`,
+    `git show`, `ls`, `grep`). A
     probe that executes project code outside those runs in a copy in a temporary directory
     outside the repository. The working tree stays clean: after a subagent, `git status
     --porcelain` shows only the files the plan names (nothing before step 4). Anything else
@@ -344,20 +361,26 @@ again. A gate without a recorded approval is handled like this:
     one: no tool call that posts, comments, transitions, assigns or edits, by you or by a
     subagent, whatever the adapter's "Can post comments" says. The tracker comment is a draft,
     `06-tracker-comment.md`, that the user pastes.
+14. **The remote.** The workflow pushes one branch, the ticket's, and opens one PR for it,
+    both through the implementer and only after the user approved the implementation at gate
+    5 (the trivial gate on that path). It never pushes to another branch, never force-pushes,
+    never merges or closes a PR and never deploys. With "Push and open the PR" off it does
+    neither and waits for the developer's PR.
 
 ## 6. Chat output
 
 At every stop, the stop after step 4 (gate 5) and every stop before step 1 included, the
 chat output is exactly these four lines, in the user's language: no preamble, no summary
-before or after them, no tables, no extra bullets. Steps are numbered 1 to 7 only; the wait
-for the automated PR review is named "automated review", never a step number, and its stop
-names the resume command, `/jaiminho:workflow <KEY>`, in "Needed from you". The trivial path
+before or after them, no tables, no extra bullets. Steps are numbered 0 to 10 (step 0 is the
+size line). A stop at step 7, 8 or 10 that waits for something outside the session (the
+developer's PR, the reviewer, the merge and the deploy) names the resume command,
+`/jaiminho:workflow <KEY>`, in "Needed from you". `done` is printed only by Close. The trivial path
 has no step numbers: its stops are "stopped at trivial gate", "rejected at trivial gate" and
 "trivial change failed". The size line printed before the first brief is not part of these
 four lines.
 
 ```
-<KEY>: <stopped before step 1 | stopped at step N gate | stopped at trivial gate | stopped at automated review | rejected at step N | rejected at trivial gate | step N failed | trivial change failed | done>. <one-sentence result>
+<KEY>: <stopped before step 1 | stopped at step N gate | stopped at trivial gate | stopped at step N | rejected at step N | rejected at trivial gate | step N failed | trivial change failed | done>. <one-sentence result>
 Re-checked: <document number and J ids, then a few words each, e.g. "01 J1-J3, 02 J1-J4: quote, stats.py:6, unit tests", or "nothing">
 Needed from you: <the decisions or answers, one line, or "nothing">
 Documents: <ticket folder path, or "none">

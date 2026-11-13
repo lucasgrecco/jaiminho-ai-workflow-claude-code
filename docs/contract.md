@@ -49,21 +49,31 @@ Non-goals: permission allowlists (every profile runs in auto mode), spend limits
 
 ## 4. The canonical workflow (owned by the workflow skill)
 
-Seven steps. The orchestrating session is the **judge**: it delegates every step to subagents and
+Step 0 (the size) and ten steps. The orchestrating session is the **judge**: it delegates every step to subagents and
 validates what they return against evidence. It does not execute steps itself.
 
 | Step | What | Output in the ticket folder |
 |---|---|---|
+| 0 | Brief reading of the ticket: size (trivial, small, standard) | `size` in the ticket file |
 | 1 | Functional analysis | `01-functional-analysis.md` |
 | 2 | Technical analysis, feasibility, implementation plan. Optional independent review of the plan. | `02-technical-plan.md`, `03-plan-review.md` |
 | 3 | **User approval gate** | decision recorded at the top of `02-technical-plan.md` |
 | 4 | Implementation, with tests. Independent verification. | `04-implementation-report.md` |
 | 5 | **User approval gate** | decision recorded at the top of `04-implementation-report.md` |
-| 6 | Commit | commit hash recorded in `04-implementation-report.md` |
-| 7 | PR title and description | `05-pr.md` |
+| 6 | Commit and push of the ticket branch | `commit` and `pushed` recorded in `04-implementation-report.md` |
+| 7 | PR title and description, audited, then the PR | `05-pr.md`, its Pull request section |
+| 8 | Wait for the automated PR review (10 minutes by default) and a verdict on each comment | Automated review section of `05-pr.md` |
+| 9 | **User approval gate** on the comments judged valid, then fixes, commit and push, and one more review | same section, `04` |
+| 10 | After the user's merge and the deploy: validation on dev | `07-dev-validation.md` |
+
+The ticket is `done` only after the last step that is on: never without a recorded PR, never
+with the review pending, never before the validation on dev passes. The workflow never merges
+a PR and never deploys.
 
 Optional, driven by the adapter's Workflow options: tracker comment draft `06-tracker-comment.md`,
-worktree per ticket, wait for automated PR review. Evidence files go in `evidence/`.
+worktree per ticket; `Wait for automated PR review` (steps 8 and 9); and, for a project whose
+flow differs, the rows `Push and open the PR` and `Validate on dev after deploy`, both `yes`
+when absent. Evidence files go in `evidence/`.
 
 Rules the skill must carry (they used to live in ticket files and per-project memory):
 
@@ -249,9 +259,24 @@ Details and evidence: `docs/plugin-mechanics.md`. These are binding on every par
 
 1. With the option on and a PR open, the session waits for the automated reviewer through
    plugins/jaiminho/bin/wait-review.sh, polling until the review is posted or the budget
-   (30 minutes by default, adapter or ticket override) is spent. Only then does it stop and
+   (10 minutes by default, adapter or ticket override) is spent. Only then does it stop and
    name the resume command. This is the one permitted wait; waiting on subagents stays
    forbidden.
+2. The judge gives each review comment a verdict. Comments judged valid go to the user before
+   any code changes; approved fixes are implemented, verified, committed and pushed, and the
+   review is awaited once more. There is no third review round.
+
+## 15a. The remote, the PR and dev
+
+1. After the user approves the implementation, the workflow pushes the ticket branch
+   (`git push -u origin <branch>`) and opens one PR for it from the audited PR text, through the
+   implementer. It never force-pushes, never pushes another branch, never opens a second PR for
+   a branch that has one, and never merges, closes or deploys.
+2. With `Push and open the PR` off, the workflow stops with the PR text ready and goes on only
+   once the developer's PR exists.
+3. A ticket is never closed without a recorded PR URL; with the review wait on, never before
+   the review is assessed; with `Validate on dev after deploy` on, never before a verifier has
+   shown, on dev, that dev runs the change and the acceptance criteria hold there.
 
 ## 16. Golden rule enforcement
 
@@ -270,8 +295,9 @@ Details and evidence: `docs/plugin-mechanics.md`. These are binding on every par
    records the class and its reason in the ticket file. A ticket override wins.
 2. A trivial ticket (one file or one value, exact target and value stated, no logic, schema,
    dependency, access or data change, one check proves it) runs a short path: one implementer
-   call, one document, the judge's own re-run, one approval gate, commit, short PR text. This is
-   the one exception to the rule that no step is skipped.
+   call, one document, the judge's own re-run, one approval gate, commit and push, short PR text
+   and the PR. This is the one exception to the rule that no step is skipped. Steps 8 to 10 run
+   for a trivial ticket as for any other.
 3. Escalation from trivial to small is automatic and one-way on a second file, a failed check,
    a mismatch with the ticket, or doubt.
 4. The golden rule and the approval gate before a commit hold for every size.

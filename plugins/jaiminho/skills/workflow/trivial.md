@@ -2,9 +2,10 @@
 
 For a ticket whose `size` is `trivial` (SKILL.md section 1, item 8). It replaces steps 1 to 7
 for that ticket: one implementer call, one document (`01-change.md`), your own re-run of the
-single check, one approval gate, the commit and a short PR text. No functional analysis, plan,
-plan review, verifier call or separate claim audit runs: this is the one exception to "no step
-is skipped" (contract 17). Everything else holds unchanged: the golden rule, the claim form of
+single check, one approval gate, the commit and push, a short PR text and the PR. No
+functional analysis, plan, plan review, verifier call before the commit or separate claim
+audit runs: this is the one exception to "no step is skipped" (contract 17). Steps 8 to 10
+(the automated review, its fixes, the validation on dev) run as `steps.md` says, when on. Everything else holds unchanged: the golden rule, the claim form of
 `documents.md` (the golden-rule block below carries it), the Evidence table, the "Re-checked"
 line rule, the commands rule, read-only trackers, blocking delegation without `model` or
 `effort`, and the approval gate before the commit. `doc-check` is
@@ -128,22 +129,25 @@ in the claim form: what changes (file, before, after) with the `[J<n>]` that sho
   stop. The change stays uncommitted in the work directory; "Needed from you" names
   `git restore -- <file>` to discard it. You never revert code yourself.
 
-## Commit and PR text (resume rows 4c and 4d)
+## Commit, push and PR text (resume rows 4c and 4d)
 
 Before the brief, `doc-check tree <work dir> -- <file>` must print the recorded
 `tree_sha256`. Anything else: `approval: pending`, empty `approved_on`, `approval_sha256` and
 `tree_sha256`, say why, and run the gate again.
 
-**Brief "Implementer, trivial commit"** (one blocking call; row 4d, commit already recorded:
-the PR part only):
+**Brief "Implementer, trivial commit"** (one blocking call; a resumed run sends only the
+parts not done: the push when `commit` is recorded and `pushed` is empty, the PR section for
+row 4d). The push line is `git push -u origin <branch>`, or `none` with the option "Push and
+open the PR" off:
 
 ```
 {{golden-rule block}}
 
 Repository: {{work dir}}, branch {{branch}}. The user approved {{ticket folder}}/01-change.md on {{date}}.
 Ticket size: trivial. Proportion: nothing padded. Commands: only git add of the listed file,
-git commit, git show, git status, and the edit of the PR section below. Do not push. Stage
-nothing else and nothing under the plans dir; never skip hooks. Trackers are read-only.
+git commit, git show, git status, the push line below when it names a command, and the edit
+of the PR section below. Stage nothing else and nothing under the plans dir; never skip
+hooks, never force-push. Trackers are read-only.
 
 1. Commit exactly this file: {{file}}. Message, verbatim:
 <<<
@@ -154,8 +158,10 @@ nothing else and nothing under the plans dir; never skip hooks. Trackers are rea
    English, at most 80 words in all, in the claim form, citing only rows already in its Evidence
    table. Change nothing else in the document: the approved text is hashed.
 3. Run `python3 {{doc-check path}} claims {{ticket folder}}/01-change.md` and fix every flag in
-   the PR section. Report the hash, `git show --stat HEAD`, and anything a hook changed or
-   rejected, as the commands printed it.
+   the PR section.
+4. Push: {{`git push -u origin <branch>`, exactly this command, or "none: do not push"}}.
+Report the hash, `git show --stat HEAD`, the output of the push, and anything a hook changed
+or rejected, as the commands printed it.
 ```
 
 **Re-check yourself** (J rows): `git show --stat HEAD` holds exactly the one file and nothing
@@ -163,19 +169,29 @@ from the plans dir; `git log -1 --format=%B` is the message you sent; `doc-check
 dir> --rev HEAD -- <file>` prints the recorded `tree_sha256`; `git status --porcelain` is clean
 for the file; `doc-check doc 01-change.md` still prints `approval_check=match` (the PR and
 Commit sections are outside the hash); `doc-check claims` and `doc-check folder --size
-trivial` (`pr_over=no`) as in Change, the PR section included.
+trivial` (`pr_over=no`) as in Change, the PR section included; with the push,
+`git ls-remote --heads origin <branch>` prints the commit hash.
 
-**Record**: the Commit section (hash, message, `--stat`), front matter `commit` and `head`
-(the new hash), ticket `status: pr`. Pushing and opening the PR are the user's actions unless
-the user asks for them in this session.
+**Record**: the Commit section (hash, message, `--stat`, the `ls-remote` line), front matter
+`commit` and `head` (the new hash) and, with the push, `pushed`; ticket `status: pr`. A push
+that fails: `trivial change failed`, with the error in "Needed from you" (`steps.md`, step 6).
 
 ## After the PR text (resume row 4e)
 
-When the adapter or an Override turns on "Wait for automated PR review", it runs as `steps.md`
-(Options) says, with the `## Automated review` section written in `01-change.md` instead of
-`05-pr.md`; when it is off, `steps.md` is not needed. Then Close:
-ticket `status: done`, layout `board` moves the folder to `DONE/`, and the stop (SKILL.md
-section 6) names `01-change.md` and the commit hash.
+Rows 15 to 20 of SKILL.md section 2, as `steps.md` says, with `01-change.md` in place of
+`05-pr.md` and of `04`; read only the sections of `steps.md` that run:
+
+- **The PR** (step 7, part 4): look for it; none and the push on: brief "Implementer, open
+  PR" (`briefs.md`) with the Title line of the `## PR` section as the title and the rest of
+  that section as the body; none and the push off: stop until the developer opens it. Record
+  the `## Pull request` section (outline in `documents.md`, 05) after `## PR`.
+- **Automated review and its fixes** (steps 8 and 9), when "Wait for automated PR review" is
+  on: the `## Automated review` section goes in `01-change.md`. A fix stays in the one file.
+- **Validation on dev** (step 10), when on: one verifier call, `07-dev-validation.md`, with
+  the one check of `01-change.md` run against dev. It is the only verifier call of the path.
+- **Close**, only as `steps.md` (Close) allows: ticket `status: done`, layout `board` moves
+  the folder to `DONE/`, and the stop (SKILL.md section 6) names `01-change.md`, the commit
+  hash and the PR URL.
 
 ## Escalation (one-way)
 
@@ -217,6 +233,7 @@ approval_sha256:
 tree_sha256:
 ticket_sha256:
 commit:
+pushed:
 ---
 
 # <KEY>: Trivial change
@@ -230,10 +247,12 @@ commit:
 ## 4. Inferred, not verified  "Inferred:" entries with the test that would prove them, or "None."
 ## 5. Evidence              | ID | Kind | Source | Result |
 ## PR                       after the commit: "Title: ...", then at most 80 words
+## Pull request             judge only, once the PR exists: URL, state, base, head, who opened it
+## Automated review         judge only, with that option on (documents.md, 05)
 ## Judge verification       judge only: | ID | Kind | Source | Result | Verdict |, claims= and budget= verdicts
 ```
 
 At most 150 words outside the Evidence table and the judge-only sections; the PR section at
 most 80 (`doc-check folder --size trivial`). The body hash leaves out Approval, Commit, PR,
-Judge verification and Automated review, so recording the answer and writing the PR text after
+Pull request, Judge verification and Automated review, so recording the answer and writing the PR text after
 it do not change it.

@@ -17,7 +17,7 @@ Created by /jaiminho:ticket. Run with: /jaiminho:workflow <KEY>
 The workflow steps and rules live in the jaiminho:workflow skill, not in this file.
 Project facts (URLs, commands, access) live in the adapter: PROJECT.md at the top of the plans directory,
 which is in the main checkout and serves every worktree.
-status: todo | analysis | plan-approval | implementation | implementation-approval | commit | pr | done | rejected
+status: todo | analysis | plan-approval | implementation | implementation-approval | commit | pr | dev-validation | done | rejected
 (the workflow sets it; the documents in this folder win when they disagree).
 size: trivial | small | standard, size_reason and size_set_by (judge | user): set by the workflow before the
 first step. Overrides "Size: <class>" sets it for this ticket.

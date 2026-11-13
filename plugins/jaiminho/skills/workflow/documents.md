@@ -121,6 +121,7 @@ small`, which counts the words of the body without the judge's sections and with
 | `02-technical-plan.md` | under 400 words, exactly one option unless the ticket asks for alternatives |
 | `04-implementation-report.md` | under 500 words, the verifier's report in section 9 included (its Claim audit section excluded) |
 | `05-pr.md` | under 250 words |
+| `07-dev-validation.md` | under 200 words |
 | `evidence/` | at most 5 files |
 | Verifier, per review | at most 5 attack inputs and 2 mutants; the claim audit adds no round |
 | Command output quoted in a document | only the lines that prove the claim |
@@ -286,8 +287,7 @@ step 6.
 ```
 # <KEY>: Pull request
 
-Branch <branch> at <hash>, base <base branch>. Not pushed: pushing and opening the PR
-are the developer's steps. Push command: <command>.
+Branch <branch> at <hash>, base <base branch>. Push command: git push -u origin <branch>.
 
 ## Title
 <KEY>: <summary>              (or the adapter's convention)
@@ -303,20 +303,30 @@ are the developer's steps. Push command: <command>.
 ## Judge verification        judge only
 ## Claim audit               judge only: the verifier's claim audit of 05 and 06, verbatim
 ## Judge disposition         judge only
-## Automated review          judge only; option "Wait for automated PR review" (steps.md, Options)
-State: <done | pending, no PR yet | pending, review not posted | failed>, <YYYY-MM-DD>
-PR: <URL>. Reviewer: <login>. Since: <time>. Waited: <minutes> min in <calls> calls.
+## Pull request              judge only, step 7 part 4 (steps.md)
+PR: <URL>, <open | merged>, base <branch>, head <hash>, <YYYY-MM-DD> [J<n>].
+Opened by: <the workflow | the user>.
+## Automated review          judge only; option "Wait for automated PR review" (steps.md, steps 8 and 9)
+State: <pending, review not posted | fixes, awaiting approval | fixes approved | done | failed>, <YYYY-MM-DD>
+Round: <1 | 2>. Reviewer: <login>. Since: <time or commit>. Waited: <minutes> min in <calls> calls.
 Last observed: <the last observed line of wait-review.sh>      (pending or failed)
-| # | Comment (URL) | Verdict: accepted or declined | Reason | Follow-up commit |
+| # | Round | Comment (URL) | Verdict: accepted or declined | Reason | User: approved or declined | Follow-up commit |
+User, step 9 gate, <date>: "<the user's words, verbatim>"
 ```
 
 In English. Every statement maps to evidence in 04 or to the diff, in the claim form: the PR
 description is Summary to Evidence, and its references stay in the pasted text so a reader can
 trace each statement. Small ticket: under 250 words, each section a few lines; For QA still
 lists every open item. The judge's sections are written after the analyst's text and do not
-count toward the budget. The Automated review section is written after the PR exists; its
-`State:` line is what the workflow resumes from (SKILL.md section 2): anything but `done` with
-the option on resumes at the wait. An older `05` may call it `PR review`.
+count toward the budget. The header says how to push and never whether the branch is pushed:
+that state changes after the text is audited, and it is recorded in the Commit section of `04`
+and in the Pull request section. The Pull request section records the PR the workflow opened
+or found; a ticket without it is never closed. The Automated review section is written after
+the PR exists; its `State:` line is what the workflow resumes from (SKILL.md section 2, rows
+16 and 17): `pending, review not posted` and `failed` resume at the wait of step 8, the two
+`fixes` states at step 9, and only `done` lets the ticket go on. An older `05` may call the
+section `PR review`; an older `State: pending, no PR yet` has no Pull request section, so the
+run resumes at step 7, part 4.
 
 ## 06-tracker-comment.md
 
@@ -337,3 +347,33 @@ the PR link if the PR exists; every factual sentence with [E<n>]>
 ```
 
 No claim beyond what 04 and 05 prove. Its claim audit runs with 05's and is saved in `05`.
+
+## 07-dev-validation.md
+
+Written by the verifier at step 10, after the PR is merged and deployed to dev. One per run of
+the step: a later run replaces it.
+
+```
+---
+ticket: <KEY>
+document: dev-validation
+status: draft | final
+date: <YYYY-MM-DD>
+environment: <the dev address>
+merge_commit: <hash>
+result: pass | not-deployed | fail
+---
+
+# <KEY>: Validation on dev
+
+## 1. Deploy                 the proof that dev runs the change: what was observed, [E<n>]; or what dev still shows
+## 2. Acceptance criteria    | AC | Check on dev | Result [E<n>] | pass, fail or not observable (reason) |
+## 3. Inferred, not verified   "Inferred:" entries, or "None."
+## 4. Evidence               | ID | Kind | Source | Result |
+## Judge verification        judge only
+```
+
+`pass`: section 1 proves the deploy and no criterion fails. `not-deployed`: dev does not show
+the change; section 2 is not run. `fail`: dev runs the change and a criterion fails. "Merged"
+and "the pipeline ran" prove neither. Read-only on dev; no secret in the text. Small ticket:
+under 200 words outside the Evidence table (`doc-check folder`).
