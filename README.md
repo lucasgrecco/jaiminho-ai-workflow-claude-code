@@ -303,8 +303,9 @@ no transcript text, no paths, no session ids.
 python3 -I bin/metrics/friction.py --since 2026-10-07 --until 2026-11-06 --json /tmp/friction.json
 ```
 
-`bin/metrics/baseline-2026-11-06.json` is the pre-plugin baseline. To measure the plugin's effect,
-run the script again with `--since` set to the install date. Sessions started with
+Capture your own baseline before installing, with `--json ~/.config/jaiminho/metrics/baseline-<date>.json`
+(aggregates carry project directory names, so keep the file out of the repository). To measure the
+plugin's effect, run the script again with `--since` set to the install date. Sessions started with
 `/jaiminho:workflow` count as new style. `--trigger wide` reproduces the session selection of the
 earlier manual analysis.
 
@@ -321,6 +322,6 @@ plugins/jaiminho-jira/            Jira MCP server, bin/jira-launch.cjs, bin/with
 bin/install.sh                    install, re-run, uninstall
 bin/doctor.sh                     shim for plugins/jaiminho/bin/doctor.sh (also /jaiminho:doctor)
 bin/adapter-lint.py               shim for plugins/jaiminho/bin/adapter-lint.py
-bin/metrics/                      friction metrics and the baseline
+bin/metrics/                      friction metrics script
 secrets.env.example               template for ~/.config/jaiminho/secrets.env
 ```
