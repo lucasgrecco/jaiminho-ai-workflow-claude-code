@@ -9,7 +9,8 @@ Exit codes:
   1  lint errors, one per line on stdout: "<path>:<line>: <message>"
   2  usage error (wrong arguments, file missing or unreadable), message on stderr
 
-Checks: front matter keys and values, the title, required sections and their order,
+Checks: front matter keys and values (plans_dir must also equal the name of the directory the
+adapter sits in, when that directory is named .ai_plans or .ai_plan), the title, required sections and their order,
 table columns, required rows, allowed Source and Status values, consistency between
 Source, Status and Checked, date formats, dated bullets, and a heuristic scan that
 fails on anything that looks like a secret. Workflow options: the yes/no rows must say yes or
@@ -27,10 +28,12 @@ Python 3 standard library only. The template is templates/PROJECT.md in this plu
 
 import datetime
 import math
+import os
 import re
 import sys
 
 PROVENANCE = ("detected", "proven", "user", "assumed", "unknown")
+PLANS_DIRS = (".ai_plans", ".ai_plan")
 RUN_STATUS = ("proven", "failing", "not-run")
 PROFILES = ("work", "personal")
 CAPABILITIES = ("Browser automation", "Tracker", "Design")
@@ -342,8 +345,16 @@ class Linter:
             self.err(fm["project"][1], "project still holds a template placeholder")
         if "stack" in fm and not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", fm["stack"][0]):
             self.err(fm["stack"][1], "stack must be a stack pack id (lowercase, digits, '-', '_'), e.g. drupal-docksal or generic")
-        if "plans_dir" in fm and fm["plans_dir"][0] not in (".ai_plans", ".ai_plan"):
+        if "plans_dir" in fm and fm["plans_dir"][0] not in PLANS_DIRS:
             self.err(fm["plans_dir"][1], "plans_dir must be .ai_plans or .ai_plan")
+        elif "plans_dir" in fm:
+            # The adapter sits in the plans dir. Only a directory with a plans dir name is judged:
+            # a fixture or a dry-run copy elsewhere says nothing about the project's plans dir.
+            here = os.path.basename(os.path.dirname(os.path.abspath(self.path)))
+            if here in PLANS_DIRS and here != fm["plans_dir"][0]:
+                self.err(fm["plans_dir"][1], "plans_dir is %s but this adapter sits in a directory named %s; "
+                                             "set 'plans_dir: %s' (the directory on disk is the plans dir; never "
+                                             "rename it)" % (fm["plans_dir"][0], here, here))
         if "layout" in fm and fm["layout"][0] not in ("flat", "board"):
             self.err(fm["layout"][1], "layout must be flat or board")
         dates = {}

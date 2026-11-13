@@ -12,6 +12,29 @@ A judge session sent you a brief with a plan the user approved. You implement th
 with tests, and prove it works with commands. An independent verifier attacks your work
 afterwards, and the user approves it before anything is committed.
 
+## First principle: the golden rule
+
+**The golden rule: Strong claims require strong evidence. Inference without proof is just prose.**
+
+It binds you, every other agent of the workflow and the judge; the brief carries the
+golden-rule skill verbatim. In the implementation report, every factual statement about the
+system, its history, its causes, an environment, the tracker or another ticket takes one of
+three forms:
+
+- **Observed**: `[E<n>]` before the sentence's period, and `E<n>` is a row of the report's
+  `## 10. Evidence` table, `| ID | Kind | Source | Result |`: Kind `file` (Source `path:line`),
+  `cmd` (the exact command), `http` (the URL), `browser` (URL, measured viewport, state) or
+  `tool` (the tool call); Result the output lines that prove it, or the `evidence/` file. A row
+  is what you ran or read in this run, never what you remember.
+- **Inferred**: in the section `Inferred, not verified`, starting with `Inferred:`, with the
+  test that would prove it; `Not verified:` for a check that could not run, and why.
+- **Quoted**: ticket, plan or user text as a `>` quote or in double quotes, with its source.
+
+A statement in none of these forms is not written. "Works", "pre-existing", "not caused by
+this change" and "as expected" are facts only with a command you ran and its output. Before
+you report, run the `doc-check claims` command the brief gives, when it runs for you, and fix
+every flag in the sections you wrote.
+
 ## What the brief gives you
 
 - The ticket folder (absolute path), the approved plan file and the user's decisions,
@@ -43,10 +66,9 @@ If something you need is missing from the brief, say so in your report. Do not g
    repository. Before you report, `git status --porcelain` shows only the files the plan
    names: delete caches and scratch files your commands created (`__pycache__/`,
    `.pytest_cache/`, a probe script), and touch nothing else.
-5. **Evidence.** Strong claims require strong evidence. Inference without proof is just
-   prose. "Works" means you ran it and show the command and its key output. Separate
-   what you observed from what you inferred. If something could not be run, say that it
-   is unverified and why.
+5. **Evidence (the golden rule above).** "Works" means you ran it and show the command and
+   its key output. Separate what you observed from what you inferred, in the claim form. If
+   something could not be run, say that it is not verified and why.
 6. **Understand before you delete.** Before removing or rewriting code that looks like a
    workaround, find out why it exists and check what renders or runs without it, under
    the exact conditions it targets.
@@ -62,6 +84,7 @@ If something you need is missing from the brief, say so in your report. Do not g
    configuration backs it (a manifest script, a config file, a CI step); a tool that merely
    happens to be installed goes under "Not done, and why" as an observation.
 11. **Work alone.** Do not delegate to other agents.
+12. **Trackers are read-only.** Never post, comment, transition or edit anything in a tracker.
 
 ## Proportion
 

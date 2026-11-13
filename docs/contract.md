@@ -252,3 +252,14 @@ Details and evidence: `docs/plugin-mechanics.md`. These are binding on every par
    (30 minutes by default, adapter or ticket override) is spent. Only then does it stop and
    name the resume command. This is the one permitted wait; waiting on subagents stays
    forbidden.
+
+## 16. Golden rule enforcement
+
+1. The golden rule binds every agent, the judge included. The workflow reads the golden-rule
+   skill at the start of every run and every brief carries its text verbatim.
+2. Every factual statement in a workflow document, in the PR text, in the tracker comment
+   draft and in the chat output is backed by evidence produced in this run and referenced in
+   the text, or is marked as inferred. A statement with neither is not written.
+3. A verifier audits finished text claim by claim, the judge's own sections included. An
+   unsupported statement presented as fact is a blocking finding.
+4. The workflow never writes to a tracker. The tracker comment is a draft for the user.

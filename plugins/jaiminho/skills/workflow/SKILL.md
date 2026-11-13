@@ -39,13 +39,24 @@ Files next to this skill, read on demand with the Read tool:
 Files you Read from the plugin are not expanded: in them, `CLAUDE_PLUGIN_ROOT` written inside
 `${}` stands for `${CLAUDE_PLUGIN_ROOT}`. `doc-check` below means
 `python3 ${CLAUDE_PLUGIN_ROOT}/bin/doc-check.py`: it prints document hashes, approval state,
-word counts and budgets, so you never compute them by hand.
+word counts and budgets, so you never compute them by hand, and checks the claim form of a
+document (`doc-check claims`) and of your chat output (`doc-check chat`).
+
+## First action: read the golden rule
+
+Before anything else in every run, the key check included, Read
+`${CLAUDE_PLUGIN_ROOT}/skills/golden-rule/SKILL.md`. It binds you as it binds every
+subagent: every brief carries its text verbatim (`briefs.md`, golden-rule block), whatever the
+ticket names, and you apply it to every document you edit, every re-check you report and
+every line you print (rule 1, section 6). If the file cannot be read, stop before step 1 and
+say so.
 
 ## 0. The key
 
 The argument, trimmed, is the key. It must match `^[A-Z][A-Z0-9]+-[A-Za-z0-9][A-Za-z0-9-]*$`
 (`ABC-123`, `NT-footer-spacing`). Anything else, an empty argument included, stops here before
-any command: reply with the template of section 6, `<argument>: stopped before step 1.` and the
+any command (the Read of the golden rule is not a command): reply with the template of section
+6, `<argument>: stopped before step 1.` and the
 reason (`a key looks like ABC-123 or NT-<slug>`). Never guess a key from the branch.
 
 ## 1. Locate everything
@@ -103,14 +114,14 @@ run `doc-check doc <file>` on `02` and `04` when they exist (with `--ticket <tic
 | 4 | No requirement text (section 1, item 7) and no `01` | Stop before step 1. |
 | 5 | `01-functional-analysis.md` missing, or not `status: final` | Step 1 |
 | 6 | `02-technical-plan.md` missing, or not `status: final` | Step 2 |
-| 7 | Plan review is on and `03-plan-review.md` is missing | Step 2, review part |
+| 7 | `03-plan-review.md` is missing, and plan review is on or `02` has no recorded approval (`approval_check` other than `match`) | Step 2, review part (the plan review when on, the claim audit always) |
 | 8 | `02` has `approval: changes-requested` | Step 2, revision with the requests in its Approval section |
 | 9 | `02` has `approval_check` other than `match` | Step 3 gate |
 | 10 | `04-implementation-report.md` missing, or not `status: final` | Step 4 |
 | 11 | `04` has `approval: changes-requested` | Step 4, fix round with the user's requests |
 | 12 | `04` has `approval_check` other than `match` | Step 5 gate |
 | 13 | `04` has an empty `commit` | Step 6 |
-| 14 | `05-pr.md` missing | Step 7 |
+| 14 | `05-pr.md` missing; or the tracker comment draft option is on and `06-tracker-comment.md` is missing; or `05` has no `## Claim audit` section | Step 7, from its first part not done |
 | 15 | "Wait for automated PR review" is on and the Automated review section of `05-pr.md` is missing, or its `State:` is neither `done` nor `pending, no PR yet`: the PR exists and its automated review is pending, or an earlier run stopped waiting | The wait (`steps.md`, Options): find the PR and run `wait-review.sh` with a full budget. Never a stop, never a question first |
 | 16 | An optional output the adapter turns on is missing | That option (`steps.md`, Options) |
 | 17 | Otherwise | Close the ticket (`steps.md`, Close) |
@@ -154,8 +165,8 @@ watch, never use `SendMessage` (not to a running agent, not to a finished one), 
 your turn while a subagent runs. If a launch comes back as a background task anyway, wait for
 its completion notice and do nothing else in the ticket until it arrives. Do not pass `model` or `effort`: the agent definitions set Opus at
 xhigh effort, and a `model` passed in the call overrides them. Subagents cannot read files
-shipped in this plugin: paste what they need (outline, budgets, checklist, guardrails, skill
-text) into the brief.
+shipped in this plugin: paste what they need (the golden-rule block, outline, budgets,
+checklist, guardrails, skill text) into the brief.
 
 **The one permitted wait** is on an external reviewer, not on a subagent. With the option
 "Wait for automated PR review" on and a PR open, waiting for that review is required, attended
@@ -165,16 +176,25 @@ Waiting on a subagent through Monitor, sleep, a file watch or polling stays forb
 
 **Validation.** A subagent's report is a claim, not a result. Check every item of the
 step's checklist. Re-run at least three of the strongest claims yourself (open the
-`file:line`, run the command, fetch the URL) and record what you re-ran in the document's
-`Judge verification` section. Run `doc-check folder <ticket folder> --size <size>`: for a
-small ticket, every `over=yes` is a defect. Send defects back to a subagent with the exact
-correction needed; after two failed rounds on the same defect, record it and stop for the user.
+`file:line`, run the command, fetch the URL) and record each as a `J<n>` row of the
+document's `Judge verification` section. Run `doc-check folder <ticket folder> --size <size>`:
+for a small ticket, every `over=yes` is a defect. Run `doc-check claims <document>`: every
+open flag is a defect sent back to the author, unless you decide the flagged sentence stays
+and answer it in Judge verification (`documents.md`, Claim form). Send defects back to a
+subagent with the exact correction needed; after two failed rounds on the same defect, record
+it and stop for the user.
+
+**Claim audit.** A verifier audits every finished document claim by claim, your own sections
+included, inside the reviews that already run: `01` and `02` in the step 2 review (always,
+plan review on or off), `04` in the implementation review, `05` and `06` before step 7 closes
+(`steps.md`). An unsupported statement presented as fact is BLOCKING.
 
 **Judge edits.** In a document a subagent wrote, you edit only the front matter, the Approval
 section and the Judge verification section. You also save a verifier's report verbatim (`03`,
-section 9 of `04`) with your Judge disposition after it, write the Commit section of `04`
-at step 6, and write the Automated review section of `05` (`steps.md`, Options). Every other correction, however small (a wrong citation, a word too many, a typo),
-goes back to the subagent that wrote the document.
+section 9 of `04`, the Claim audit section of `05`) with your Judge disposition after it,
+write the Commit section of `04` at step 6, and write the Automated review section of `05`
+(`steps.md`, Options). Every other correction, however small (a wrong citation, a word too
+many, a typo), goes back to the subagent that wrote the document.
 
 ## 4. Approval gates (steps 3 and 5)
 
@@ -202,10 +222,22 @@ again. A gate without a recorded approval is handled like this:
 
 ## 5. Rules
 
-1. **Golden rule.** Strong claims need strong evidence. Every document separates observed
-   from inferred. A cause, mechanism or "since version X" is a fact only with direct
-   evidence produced in this run: code at `file:line`, command output, HTTP response,
-   reproduced test. You apply this to the subagents' reports as well.
+1. **Golden rule.** "Strong claims require strong evidence. Inference without proof is just
+   prose." (the golden-rule skill, read first in every run). It binds the judge, the
+   analyst, the implementer and the verifier alike. Every factual statement in a workflow
+   document (01, 02, 04, 05, 06), in the PR text, in the tracker comment draft and in the
+   chat output is backed by evidence produced in this run and referenced in the text, or is
+   marked as inferred; a statement with neither is not written. The form is the claim form
+   of `documents.md`: `[E<n>]` to an Evidence row, `Inferred:` in "Inferred, not verified",
+   or a quote. A cause, mechanism, "known", "already", "since version X", "a separate
+   ticket" or "not caused by" is a fact only with direct evidence produced in this run:
+   code at `file:line`, command output, HTTP response, reproduced test. A claim the ticket
+   makes is a claim to verify, never a fact to repeat. You apply this to the subagents'
+   reports, and to your own text: before you write a Judge verification, an Approval
+   section, a Judge disposition, the Automated review section or a question at a gate, and
+   before you print the chat output, check each sentence against evidence recorded in the
+   documents or produced by your own commands in this run. A sentence without it is deleted
+   or rewritten as `Inferred: ...` or `Not verified: ...`.
 2. **No omitted detail.** No agent decides what is unimportant in a design or requirement
    (borders, backgrounds, font sizes, spacing, icons). The user decides.
 3. **Ticket scope.** Every decision maps to a line of the ticket. Anything else goes to
@@ -250,6 +282,10 @@ again. A gate without a recorded approval is handled like this:
     outside the repository. The working tree stays clean: after a subagent, `git status
     --porcelain` shows only the files the plan names (nothing before step 4). Anything else
     (`__pycache__/`, `.pytest_cache/`, a stray script) is a defect sent back to it.
+13. **Trackers are read-only.** The workflow reads issues from trackers and never writes to
+    one: no tool call that posts, comments, transitions, assigns or edits, by you or by a
+    subagent, whatever the adapter's "Can post comments" says. The tracker comment is a draft,
+    `06-tracker-comment.md`, that the user pastes.
 
 ## 6. Chat output
 
@@ -261,7 +297,22 @@ names the resume command, `/jaiminho:workflow <KEY>`, in "Needed from you".
 
 ```
 <KEY>: <stopped before step 1 | stopped at step N gate | stopped at automated review | rejected at step N | step N failed | done>. <one-sentence result>
-Re-checked: <the evidence you re-ran, one line, or "nothing">
+Re-checked: <document number and J ids, then a few words each, e.g. "01 J1-J3, 02 J1-J4: quote, stats.py:6, unit tests", or "nothing">
 Needed from you: <the decisions or answers, one line, or "nothing">
 Documents: <ticket folder path, or "none">
 ```
+
+The chat output is audited like a document (rule 1), before you print it:
+
+- Each sentence states only what the documents record with evidence or what your own commands
+  showed in this run. Anything else is deleted or written as `Inferred: ...` or
+  `Not verified: ...`. A claim of the ticket is never repeated as fact.
+- "Re-checked" names only checks whose command and result are `J<n>` rows of a Judge
+  verification section, written as `<document number> J<n>`, and only the ones you ran in
+  this run. A check you did not record there is not named. A stop before any document exists
+  says "nothing".
+- With a tracker comment draft, the result says the draft is ready to paste and "Documents"
+  names its folder; nothing ever says a comment is posted.
+- Then run `doc-check chat <ticket folder> --text "<the four lines>"`, quoted so the shell
+  passes them as one argument (with no ticket folder yet, skip it). `chat=flagged`: fix the
+  lines and run it again; print them only at `chat=ok`.

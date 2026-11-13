@@ -283,7 +283,9 @@ and leave the file for the user; never delete or revert anything in the project.
   `- <today>: proved <Capability> (<profile> profile) through <provider>: <tool> answered for <KEY>.`
   It failed: Notes in the Tracker row, Known gap, and the Tools row stays `detected` with every
   provider seen. "Can post comments": `detected` from the tool list (a comment tool is visible or
-  not); never post to find out. Design and browser rows stay `detected`: onboarding calls no
+  not); never post to find out. It is a fact about the tracker only: the workflow reads from
+  trackers and never posts, comments, transitions or edits anything, whatever the row says.
+  Design and browser rows stay `detected`: onboarding calls no
   design or browser tool.
 
 ## Pass 3: ask
@@ -301,6 +303,10 @@ with a changelog note):
 | Tracker comment draft (after step 7) | no |
 | Wait for automated PR review | yes when a review bot is configured (`.coderabbit.yml`, a review workflow), else no |
 | Max wait for automated PR review | 30 (whole minutes the workflow waits for the review bot once the PR is open) |
+
+"Tracker comment draft" `yes` means the workflow writes `06-tracker-comment.md`, a draft the user
+pastes into the tracker; the workflow never posts it and never writes to a tracker. Say so when
+you ask the question.
 
 Then the profile question, unless the Tools rows already hold the user's answer (`not used`
 rows with Source `user`): "Which profiles do you use in this project? (work, personal, both)",

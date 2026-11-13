@@ -159,7 +159,9 @@ bash plugins/jaiminho/bin/plans-dir.sh [dir]   # root, main, linked, plans_dir, 
 
 Then use `/jaiminho:ticket <KEY>` to create the ticket file and `/jaiminho:workflow <KEY>` to run it.
 `python3 bin/adapter-lint.py <path>` checks an adapter by hand (a shim for
-`plugins/jaiminho/bin/adapter-lint.py`; exit 0 clean, 1 errors, 2 usage).
+`plugins/jaiminho/bin/adapter-lint.py`; exit 0 clean, 1 errors, 2 usage). It also fails when the
+front matter `plans_dir` differs from the name of the directory the adapter sits in, for example
+after `.ai_plan` was renamed to `.ai_plans`; the fix is to set `plans_dir` to that name.
 
 Onboarding proves each verification command once through `plugins/jaiminho/bin/probe.sh
 <label> -- <command>`, which keeps the full output in `<plans dir>/.probes/` (git-ignored with the
@@ -187,17 +189,24 @@ ticket folder `<plans dir>/<KEY>/` holds one document per step; each carries fro
 | Step | Who | Writes | Stops for you |
 |---|---|---|---|
 | 1 Functional analysis | analyst | `01-functional-analysis.md`: requirement verbatim, measured current behaviour, scope, FR-n, design details, AC-n | no |
-| 2 Technical plan | analyst, then verifier (plan review, optional) | `02-technical-plan.md`, `03-plan-review.md` | no |
+| 2 Technical plan | analyst, then verifier (claim audit of 01 and 02, with the plan review when on) | `02-technical-plan.md`, `03-plan-review.md` | no |
 | 3 Plan approval | you | `02` front matter | yes |
 | 4 Implementation with tests | implementer, then verifier | code on the ticket branch, `04-implementation-report.md`, `evidence/` | no |
 | 5 Implementation approval | you | `04` front matter | yes |
 | 6 Commit | implementer | one commit with exactly the plan's files; `commit` recorded in `04` | no |
-| 7 PR text | analyst | `05-pr.md`, optional `06-tracker-comment.md` | no |
+| 7 PR text | analyst, then verifier (claim audit) | `05-pr.md`, optional `06-tracker-comment.md` (a draft you paste, never posted) | no |
 
 Rules the skills enforce, from `docs/contract.md`:
 
-- **Golden rule.** Observed facts and inferences are kept apart in every document; every claim
-  names its evidence. Nothing in the ticket is dropped silently.
+- **Golden rule, for every agent and the judge.** Each run starts by reading the golden-rule
+  skill, and every subagent brief carries its text verbatim. Every factual statement in the
+  documents, the PR text, the tracker comment draft and the chat output cites a row of the
+  document's Evidence table (`[E<n>]`: what was run or read in this run), or is marked
+  `Inferred:` in an "Inferred, not verified" section, or is a quote; a statement with neither is
+  not written. `plugins/jaiminho/bin/doc-check.py claims` checks the form and flags phrases such
+  as "known", "already", "separate ticket" and "not caused by" that carry no evidence; a verifier
+  audits every finished document claim by claim, the judge's own sections included, inside the
+  reviews that already run. Nothing in the ticket is dropped silently.
 - **Scope.** Only the ticket's requirement; only the sites, environments and widths the adapter and
   the ticket name. A ticket with no requirement text stops before step 1.
 - **Gates are never passed by the model.** Attended sessions ask through the question tool.
@@ -209,12 +218,17 @@ Rules the skills enforce, from `docs/contract.md`:
 - **Commands.** Subagents run only the adapter's Run and verify commands or those the approved plan
   names, and leave the working tree clean except the plan's files. The commit happens only at
   step 6, by the implementer, after your approval.
-- **Chat output** at every stop is four lines: where it stopped, what was re-checked, what is
-  needed from you, where the documents are.
+- **Trackers are read-only.** The workflow reads issues and never posts, comments, transitions or
+  edits anything in a tracker. The tracker comment is a draft you paste.
+- **Chat output** at every stop is four lines: where it stopped, what was re-checked (only checks
+  recorded in a Judge verification section), what is needed from you, where the documents are.
+  It is checked with `doc-check.py chat` before it is printed.
 
 Workflow options (language of the documents, worktree per ticket, independent plan review, tracker
 comment draft, wait for the automated PR review and its maximum wait) are rows of the adapter's
-Workflow options table and can be overridden per ticket in the ticket file.
+Workflow options table and can be overridden per ticket in the ticket file. The tracker comment
+draft option writes `06-tracker-comment.md` after the PR text, a draft for you to paste into the
+tracker; the workflow never posts it.
 
 With "Wait for automated PR review" on and the PR open after step 7, the session waits for the
 review bot (CodeRabbit by default) instead of stopping: it calls

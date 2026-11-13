@@ -79,6 +79,9 @@ A "|" inside a cell is written "\|".
 | Read through (personal profile) | | |
 | Can post comments | | |
 
+<!-- Can post comments: whether a comment tool is visible, recorded as a fact about the tracker. The workflow
+     reads from trackers only: it never posts, comments, transitions or edits anything, whatever this row says. -->
+
 ## Design
 
 | Field | Value | Source |
@@ -98,7 +101,9 @@ A "|" inside a cell is written "\|".
 | Wait for automated PR review | no | assumed |
 | Max wait for automated PR review | 30 | assumed |
 
-<!-- Max wait for automated PR review: whole minutes the workflow waits, polling, for the automated reviewer
+<!-- Tracker comment draft (after step 7): yes writes <ticket folder>/06-tracker-comment.md, a draft for you to
+     paste into the tracker. The workflow never posts it and never writes to the tracker.
+     Max wait for automated PR review: whole minutes the workflow waits, polling, for the automated reviewer
      once the PR is open (1 to 1440). Without this row the budget is 30. A ticket's Overrides may say
      "Max wait for automated PR review: <minutes>". -->
 

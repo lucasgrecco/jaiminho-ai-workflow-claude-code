@@ -7,23 +7,39 @@ subagent must return), **Re-check yourself** (what the judge runs, not reads), *
 Common to every step:
 
 - Before the first brief, collect the shared context once: the ticket file verbatim, the
-  tracker issue (title, description, acceptance criteria, comments) fetched through any
-  tracker tool this session has, the adapter rows the step needs, and today's date
+  tracker issue (title, description, acceptance criteria, comments) fetched through a read
+  tool of any tracker tool this session has, the adapter rows the step needs, and today's date
   (`date +%F`). If the tracker cannot be read, say so in the brief and in the document.
+  Trackers are read-only for the whole workflow (SKILL.md rule 13): no tool call that posts,
+  comments, transitions, assigns or edits.
 - Size (rule 11): decide it once, before the first brief, as `documents.md` (Size) defines
   it, and put the size, its reason and, for a small ticket, the budgets in every brief. A
   `small` ticket gets one verifier round per review, a further round only for an accepted
   BLOCKING finding. Nothing is skipped: every step, gate, check and re-check still runs.
-- If the ticket's "Tools for this ticket" names a bundled skill (pragmatic-mode,
-  golden-rule, drupal-expert), read `${CLAUDE_PLUGIN_ROOT}/skills/<name>/SKILL.md` and paste
-  the parts that apply to the role into the brief.
+- **Golden rule in every brief.** Every brief starts with the golden-rule block of
+  `briefs.md`: the golden-rule skill you read at the start of the run (SKILL.md, First
+  action), verbatim, whatever the ticket's "Tools for this ticket" names.
+- If the ticket's "Tools for this ticket" names another bundled skill (pragmatic-mode,
+  drupal-expert), read `${CLAUDE_PLUGIN_ROOT}/skills/<name>/SKILL.md` and paste the parts that
+  apply to the role into the brief.
 - Every brief is one new blocking Agent call (SKILL.md section 3). Every report must contain
   the report block from the agent definition. A report without evidence rows for its claims
   fails validation.
 - After each subagent: `doc-check folder <ticket folder> --size <size>`; a small ticket's
-  `over=yes` goes back to the author with the number to reach. Then `git status --porcelain`
-  in the repository: before step 4 it shows nothing the subagent created, from step 4 only the
-  files the plan names. Anything else goes back to the subagent that made it.
+  `over=yes` goes back to the author with the number to reach. `doc-check claims` on each
+  document it wrote: every open flag goes back to the author with the flag line, unless you
+  decide it stays, and then you answer it in Judge verification (`documents.md`, Claim form).
+  Then `git status --porcelain` in the repository: before step 4 it shows nothing the
+  subagent created, from step 4 only the files the plan names. Anything else goes back to the
+  subagent that made it.
+- **Your own text** (SKILL.md rule 1): a Judge verification, an Approval section, a Judge
+  disposition, an Automated review section and the question at a gate are written in the claim
+  form. Each re-check you run is a `J<n>` row (Kind, Source, Result, Verdict) of the document's
+  Judge verification table; each of your sentences cites `[E<n>]` or `[J<n>]`, or starts with
+  `Inferred:` or `Not verified:`, or is deleted. Run `doc-check claims` and `doc-check folder`
+  last, after your final edit of the section, and record only their verdicts (`claims=ok`,
+  `over=no`, or the flags and how each is answered), never row or word counts: those change
+  with every edit, yours included. An open flag in your own text is yours to fix.
 - After each step, write the adapter facts the subagent reported (rule 8): the row with
   Source and Checked, plus a Changelog bullet `- YYYY-MM-DD: <change> (<KEY> step <n>)` at
   the top of Changelog. A verification command becomes a `proven` row only when the project's
@@ -45,10 +61,14 @@ Common to every step:
 - Every design detail the ticket or design specifies is listed (element, property, value,
   source). A required size or state with no design frame has a derived value and the
   measurement that derived it.
-- Current behaviour is measured, each row with evidence.
+- Current behaviour is measured, each fact with `[E<n>]` and its Evidence row.
+- Every factual claim the ticket and its User comments make is in "Claims in the ticket",
+  quoted, with a verdict (confirmed, refuted, unverified) and the evidence produced in this
+  run; an unverified claim is never restated as fact anywhere else.
 - Observations, out of scope: present (may be empty). Open questions: each with the
   default in use, none resolved by the analyst.
-- Observed and inferred kept apart. Small ticket: under the budget.
+- The claim form throughout (`documents.md`): `doc-check claims` clean, or each remaining flag
+  one you decide to keep. Small ticket: under the budget.
 
 **Re-check yourself**:
 - Open three or more `file:line` citations and run three or more of the commands or URLs
@@ -57,10 +77,13 @@ Common to every step:
 - For each FR and AC, find the ticket line. One without a line moves to observations (sent
   back to the analyst: you do not edit the body).
 - Look for decisions disguised as observations, and observations disguised as scope.
+- Look for a ticket claim repeated as fact: in the requirement or comments, "known",
+  "already", a cause, another ticket. It belongs in "Claims in the ticket" with its verdict.
 - If the ticket names one environment, check that nothing reports on another.
 
-**Record**: a `Judge verification` section at the end of the document (what you re-ran,
-corrections made through the analyst). Front matter `status: final`.
+**Record**: a `Judge verification` section at the end of the document: the `J<n>` table of
+what you re-ran, the `doc-check claims` result, each flag you keep answered, corrections made
+through the analyst. Front matter `status: final`. Its claim audit runs at step 2 with 02's.
 
 **Next**: step 2.
 
@@ -71,7 +94,7 @@ and the adapter's Run and verify rows.
 
 **Demand**:
 - A verdict per requirement (feasible, feasible with risk, not feasible) with evidence.
-- The current implementation described with `file:line`.
+- The current implementation described with `file:line`, each fact with `[E<n>]`.
 - Options: a small ticket gets exactly one, unless the ticket asks for alternatives; a
   standard ticket lists the options considered. The chosen design, and an ordered plan in
   which every step maps to an FR. No step without an FR. The plan names every file it
@@ -80,7 +103,7 @@ and the adapter's Run and verify rows.
   widths and states to check in a browser when the ticket touches a page.
 - Deploy, cache and cross-site or cross-module effects, and rollback.
 - Decisions for the user: only items that map to a ticket line.
-- Front matter `approval: pending`, Approval section at the top.
+- Front matter `approval: pending`, Approval section at the top. The claim form throughout.
 
 **Re-check yourself**:
 - Three or more claims re-run, as in step 1. Every "feasible" verdict must rest on
@@ -89,14 +112,26 @@ and the adapter's Run and verify rows.
 - Every AC has a check in the test plan that would fail if the change were missing.
 - The plan does not change anything the ticket's User comments put out of scope.
 
-**Plan review** (when the adapter option "Plan review by an independent agent (step 2)" is
-`yes`, or the ticket asks for it): brief "Verifier, plan review". Save the verifier's report
-verbatim as `03-plan-review.md` and add a `Judge disposition` section: each finding
-accepted or rejected, with the reason and evidence. Send accepted BLOCKING, RISK and LOOSE
-findings to the analyst in a new Agent call ("Analyst, revision"), then re-check the changed
-sections. The analyst records the outcome in section 10 of `02`.
+**Judge verification first**: write the Judge verification section of `02` (J table,
+`doc-check claims` result, flags answered) before the review below, so the review audits it.
 
-**Record**: `Judge verification` section in `02`. Front matter `status: final`.
+**Review part** (always: a claim audit of `01` and `02`, the judge's sections of both
+included, inside the one verifier call of this step):
+- With the adapter option "Plan review by an independent agent (step 2)" `yes`, or a ticket
+  that asks for it: brief "Verifier, plan review", which carries the claim audit task.
+- Otherwise: brief "Verifier, claim audit" on `01` and `02`.
+- Paste the `doc-check claims` output of both documents into the brief. Save the verifier's
+  report verbatim as `03-plan-review.md` and add a `Judge disposition` section: each finding
+  accepted or rejected, with the reason and evidence. An unsupported statement presented as
+  fact is BLOCKING (SKILL.md rule 1), in your own sections too: fix those yourself. Send
+  accepted BLOCKING, RISK and LOOSE findings on the analyst's text, for `01` and `02` together
+  in one call, to the analyst ("Analyst, revision"), then re-check the changed sections and
+  run `doc-check claims` again. With no accepted finding on the analyst's text, no revision
+  runs: section 10 of `02` keeps its one-line pointer to `03`, and the outcome is your Judge
+  disposition. A revision records in section 10 how the plan changed.
+
+**Record**: `Judge verification` in `02`, updated with the re-checks of the revision (each a
+`J<n>` row). Front matter `status: final`.
 
 **Next**: step 3.
 
@@ -105,8 +140,10 @@ sections. The analyst records the outcome in section 10 of `02`.
 Runs only when `02` has no recorded approval (`doc-check doc` prints `approval_check=match`
 when it has one). With one, the gate is already passed: status `implementation`, go to step 4.
 
-Before asking, re-run two or three of the plan's key facts yourself and list them in the
-Approval section ("Re-checked before asking").
+Before asking, re-run two or three of the plan's key facts yourself, add each as a `J<n>` row
+of Judge verification, and cite them in the Approval section ("Re-checked by the judge before
+asking: [J4] ..."). The Approval section and the question are your text: each sentence backed
+by `[E<n>]` or `[J<n>]` or marked `Inferred:` / `Not verified:`, then `doc-check claims` on `02`.
 
 Attended: show the summary and ask, as in SKILL.md section 4. Record in `02`:
 `approval: approved | changes-requested | rejected`, `approved_on` (the date of the answer),
@@ -152,7 +189,7 @@ section, and the outline of `04-implementation-report.md`.
 - The regression checklist answered item by item.
 - Deviations from the plan: none, or each one reported. A deviation that changes scope or
   design goes back to the user at step 5; it is never accepted silently.
-- `git status --porcelain` showing only the files the plan names.
+- The claim form throughout. `git status --porcelain` showing only the files the plan names.
 
 **The plan is wrong.** When the implementer stops because the plan is wrong or incomplete,
 do not patch the plan and do not let the implementer go on. Write in the Approval section of
@@ -168,16 +205,21 @@ the new approval.
 - Confirm that each new test fails without the change when the report claims so (ask the
   verifier to prove it if you cannot).
 
-**Independent verification**: brief "Verifier, implementation". Append the report verbatim
-to `04` as section "Independent verification", then a `Judge disposition` per finding.
-Send accepted BLOCKING findings and accepted fixes to the implementer in a new Agent call
-("Implementer, fix round"), then a new verifier round on the changed parts. At most three
-rounds (a small ticket: one, plus one for an accepted BLOCKING finding); after that, record
-what is still open and go to the gate.
+**Judge verification first**: write the Judge verification section of `04` (J table,
+`doc-check claims` result, flags answered) before the verifier brief, so the review audits it.
 
-**Record**: `Judge verification` in `04`, front matter `status: final`,
-`approval: pending`, `branch`, `base`, `head` (HEAD now), `files` (the plan's files, comma
-separated, exactly as `git status` names them).
+**Independent verification**: brief "Verifier, implementation", which carries the claim
+audit of `04`, its Judge verification included, with the `doc-check claims` output of `04`
+pasted in. Append the report verbatim to `04` as section "Independent verification", then a
+`Judge disposition` per finding. An unsupported statement presented as fact is BLOCKING, in
+your own sections too: fix those yourself. Send accepted BLOCKING findings and accepted fixes
+to the implementer in a new Agent call ("Implementer, fix round"), then a new verifier round
+on the changed parts. At most three rounds (a small ticket: one, plus one for an accepted
+BLOCKING finding); after that, record what is still open and go to the gate.
+
+**Record**: `Judge verification` in `04` updated with the re-checks after the review, front
+matter `status: final`, `approval: pending`, `branch`, `base`, `head` (HEAD now), `files` (the
+plan's files, comma separated, exactly as `git status` names them).
 
 **Next**: step 5.
 
@@ -187,7 +229,9 @@ Runs only when `04` has no recorded approval. With one, the gate is already pass
 status `commit`, go to step 6.
 
 Before asking, re-run yourself: the test command, `git diff <base> -- <files>` (the full
-diff, not only `--stat`), and one or two AC checks. List them in the Approval section of `04`.
+diff, not only `--stat`), and one or two AC checks. Add each as a `J<n>` row of Judge
+verification and cite them in the Approval section of `04`; the Approval section and the
+question are your text, in the claim form, then `doc-check claims` on `04`.
 
 Attended: show what was delivered, the open findings, and deviations; ask. Record as in
 step 3, in `04`, and on approve also `tree_sha256`: what `doc-check tree <repository> --
@@ -233,27 +277,42 @@ the user's actions unless the user asks for them in this session.
 
 **Next**: step 7.
 
-## Step 7: PR title and description (analyst)
+## Step 7: PR title and description (analyst, then verifier)
 
-**Brief**: "Analyst, PR text" with the outline of `05-pr.md`, the final `04`, the commit
-hash and the adapter's "PR target and tool".
+Three parts, run in this order; a resumed run starts at the first one not done (SKILL.md
+section 2, row 14).
 
-**Re-check yourself**: every statement in the PR text maps to evidence in `04` or to the
-diff. Open items that the documents record as not accepted by the user stay open in the
-"For QA" section; a recorded failure is never presented as accepted.
+1. **PR text.** Brief "Analyst, PR text" with the outline of `05-pr.md`, the final `04`, the
+   commit hash and the adapter's "PR target and tool". Re-check yourself: every statement in
+   the PR text maps to evidence in `04` or to the diff. Open items that the documents record
+   as not accepted by the user stay open in the "For QA" section; a recorded failure is never
+   presented as accepted. Write the Judge verification section of `05`.
+2. **Tracker comment draft**, only with that option on (adapter Workflow options or ticket
+   Overrides): brief "Analyst, tracker comment"; validate it like the PR text; it is saved as
+   `06-tracker-comment.md`, a draft for the developer to paste. Never post it (SKILL.md rule
+   13).
+3. **Claim audit.** Brief "Verifier, claim audit" on `05` and, when it exists, `06`, the
+   judge's sections included, with their `doc-check claims` output pasted in. Save the report
+   verbatim as the `## Claim audit` section of `05`, then a `## Judge disposition`. Accepted
+   findings on the analyst's text go back to the analyst ("Analyst, revision"); fix your own
+   sections yourself; then `doc-check claims` again on each document changed.
 
-**Record**: `05-pr.md`. Status `pr`.
+**Record**: `05-pr.md` with its Claim audit and Judge disposition, `06` when the option is on.
+Status `pr`.
 
 **Next**: options, then close.
 
 ## Options (adapter Workflow options, or ticket Overrides)
 
-- **Tracker comment draft (after step 7)**: brief "Analyst, tracker comment"; validate like
-  step 7; save as `06-tracker-comment.md`. Post it only if the tracker tool can post comments
-  and the user approves the text in this session.
+- **Tracker comment draft (after step 7)**: part 2 of step 7. When the option is turned on
+  after step 7 closed, run that part now, then the claim audit on `06` alone, its report
+  appended to the Claim audit section of `05` with its Judge disposition. The draft is never
+  posted: the workflow never posts, comments, transitions or edits anything in a tracker. The
+  chat says the draft is ready and where it is.
 - **Wait for automated PR review** (`yes`): applies only once the PR exists (the user opened
   it, or asked you to). In chat this is "automated review", never a step number: the steps are
-  1 to 7. You write the Automated review section of `05-pr.md` (outline in `documents.md`).
+  1 to 7. You write the Automated review section of `05-pr.md` (outline in `documents.md`), in
+  the claim form like your other sections.
   - **Find the PR** with the PR tool the adapter names, for the ticket branch (for example
     `gh pr list --head <branch> --state open --json number,url`, or
     `glab mr list --source-branch <branch>`), or take the URL that section already records.
@@ -289,4 +348,6 @@ diff. Open items that the documents record as not accepted by the user stay open
 ## Close
 
 Status `done`. Layout `board`: move the ticket folder to `DONE/`. Report the documents and
-the commit hash, in the template of SKILL.md section 6.
+the commit hash, in the template of SKILL.md section 6. With a tracker comment draft, the
+chat says it is ready to paste and names `06-tracker-comment.md`; it never says a comment is
+posted.
