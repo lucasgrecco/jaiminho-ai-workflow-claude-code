@@ -12,10 +12,13 @@ Common to every step:
   (`date +%F`). If the tracker cannot be read, say so in the brief and in the document.
   Trackers are read-only for the whole workflow (SKILL.md rule 13): no tool call that posts,
   comments, transitions, assigns or edits.
-- Size (rule 11): decide it once, before the first brief, as `documents.md` (Size) defines
-  it, and put the size, its reason and, for a small ticket, the budgets in every brief. A
-  `small` ticket gets one verifier round per review, a further round only for an accepted
-  BLOCKING finding. Nothing is skipped: every step, gate, check and re-check still runs.
+- Size (rule 11): set once, before the first brief, as SKILL.md (section 1, item 8) and
+  `documents.md` (Size) define it, and put the size, its reason and, for a small ticket, the
+  budgets in every brief. A `trivial` ticket runs `trivial.md` instead of these steps, the
+  one exception to "nothing is skipped" (contract 17). A `small` ticket gets one verifier
+  round per review, a further round only for an accepted BLOCKING finding, and one analyst
+  call for steps 1 and 2 (step 1 below). Nothing else is skipped: every step, gate, check and
+  re-check still runs.
 - **Golden rule in every brief.** Every brief starts with the golden-rule block of
   `briefs.md`: the golden-rule skill you read at the start of the run (SKILL.md, First
   action), verbatim, whatever the ticket's "Tools for this ticket" names.
@@ -53,7 +56,14 @@ Common to every step:
 
 ## Step 1: Functional analysis (analyst)
 
-**Brief**: "Analyst, step 1" with the outline of `01-functional-analysis.md`.
+**Brief**: "Analyst, step 1" with the outline of `01-functional-analysis.md`. A small ticket
+whose `02-technical-plan.md` does not exist yet: "Analyst, steps 1 and 2" instead, one call
+that writes `01` and then `02`; validate `01` with this step's checklist, record its Judge
+verification and set it final, then validate `02` with step 2's checklist from its Demand
+on (no step-2 brief: `02` is already written). Every check of both steps runs. A ticket
+escalated from trivial (`01-change.md` with `status: escalated`): the brief also carries,
+under "Evidence from the trivial attempt", the escalation reason (the ticket's `size_reason`)
+and the Evidence table of `01-change.md`, verbatim.
 
 **Demand**:
 - The requirement quoted verbatim from the tracker and from the ticket's User comments.
@@ -90,7 +100,9 @@ through the analyst. Front matter `status: final`. Its claim audit runs at step 
 ## Step 2: Technical analysis, feasibility and plan (analyst, then verifier)
 
 **Brief**: "Analyst, step 2" with the outline of `02-technical-plan.md`, the final `01`,
-and the adapter's Run and verify rows.
+and the adapter's Run and verify rows. When `02` came from "Analyst, steps 1 and 2" (step
+1), this brief is not sent; the Demand, the re-checks and the review part below run as
+written.
 
 **Demand**:
 - A verdict per requirement (feasible, feasible with risk, not feasible) with evidence.
@@ -116,7 +128,8 @@ and the adapter's Run and verify rows.
 `doc-check claims` result, flags answered) before the review below, so the review audits it.
 
 **Review part** (always: a claim audit of `01` and `02`, the judge's sections of both
-included, inside the one verifier call of this step):
+included, inside the one verifier call of this step; never a second verifier call for the
+claim audit):
 - With the adapter option "Plan review by an independent agent (step 2)" `yes`, or a ticket
   that asks for it: brief "Verifier, plan review", which carries the claim audit task.
 - Otherwise: brief "Verifier, claim audit" on `01` and `02`.
@@ -311,8 +324,8 @@ Status `pr`.
   chat says the draft is ready and where it is.
 - **Wait for automated PR review** (`yes`): applies only once the PR exists (the user opened
   it, or asked you to). In chat this is "automated review", never a step number: the steps are
-  1 to 7. You write the Automated review section of `05-pr.md` (outline in `documents.md`), in
-  the claim form like your other sections.
+  1 to 7. You write the Automated review section of `05-pr.md` (outline in `documents.md`;
+  on the trivial path, of `01-change.md`), in the claim form like your other sections.
   - **Find the PR** with the PR tool the adapter names, for the ticket branch (for example
     `gh pr list --head <branch> --state open --json number,url`, or
     `glab mr list --source-branch <branch>`), or take the URL that section already records.

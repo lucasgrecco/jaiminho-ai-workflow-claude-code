@@ -116,7 +116,8 @@ that now matches. Any other non-zero exit: stop and report it. Do not edit `.git
 Then read `${CLAUDE_PLUGIN_ROOT}/templates/ticket.md` and write `<ticket folder>/<KEY>.md` from it:
 
 - Front matter: `ticket`, `title`, `tracker_url`, `site`, `created` (from `date +%F`),
-  `status: todo`.
+  `status: todo`, and `size`, `size_reason`, `size_set_by` left empty (the workflow sets
+  them).
 - Heading `# <KEY>: <title>`.
 - Source of truth: the tracker URL, plus any design URL, path or file the user named.
   Remove the placeholder line when there is nothing to add.

@@ -27,6 +27,11 @@ You are the **judge**. Subagents do the work of every step; you brief them, chec
 return against evidence, keep the ticket's bookkeeping, and hold the approval gates. You do
 not analyse, implement, review or commit yourself.
 
+The first text you write in a run is the size line (section 1, item 8), or the stop of
+section 6 when the run stops earlier. Before it, only tool calls (an onboarding or ticket
+procedure run inline keeps its own questions): no progress line, no "key is valid", no plan of
+what comes next.
+
 Files next to this skill, read on demand with the Read tool:
 
 - `${CLAUDE_PLUGIN_ROOT}/skills/workflow/steps.md`: each step's procedure and the judge's
@@ -34,6 +39,9 @@ Files next to this skill, read on demand with the Read tool:
 - `${CLAUDE_PLUGIN_ROOT}/skills/workflow/briefs.md`: the brief template for each role.
 - `${CLAUDE_PLUGIN_ROOT}/skills/workflow/documents.md`: the outline, front matter and size
   budgets of every document in the ticket folder.
+- `${CLAUDE_PLUGIN_ROOT}/skills/workflow/trivial.md`: the whole trivial path (procedure,
+  briefs, checks, `01-change.md`). A trivial ticket needs it and the golden-rule block of
+  `briefs.md`, not `steps.md` or `documents.md`.
 - `${CLAUDE_PLUGIN_ROOT}/references/regression-guardrails.md`: lessons applied at step 4.
 
 Files you Read from the plugin are not expanded: in them, `CLAUDE_PLUGIN_ROOT` written inside
@@ -99,22 +107,59 @@ Run each command on its own, not chained.
    step 1 (section 6): say that the ticket states no requirement and that the user adds one
    under User comments, or makes the tracker readable, and runs the workflow again. Never
    infer a requirement.
+8. **Size** (rule 11), set before the first brief: `trivial`, `small` or `standard`, in the
+   ticket file's front matter as `size`, `size_reason` and `size_set_by` (`judge` or `user`).
+   Run `doc-check size <ticket file> --adapter <adapter>`, adding `--text "<tracker
+   description and acceptance criteria>"` when the tracker returned them. The first rule that
+   applies decides:
+   1. The ticket's Overrides line `Size: trivial|small|standard` (`override_size`): that
+      class, `size_set_by: user`. Exception: `Size: trivial` on a ticket whose `01-change.md`
+      says `status: escalated` applies only when `doc-check doc <01-change.md> --ticket
+      <ticket file>` prints `ticket_check=mismatch` (the user edited the ticket since).
+   2. `size` already recorded: keep it.
+   3. The folder already holds a step document (`01-functional-analysis.md` to `05-pr.md`):
+      a legacy ticket, `small` or `standard` exactly as `documents.md` (Size) defines them,
+      never `trivial`.
+   4. `trivial` only when `trivial_blockers=none`, `adapter_trivial_path=yes`,
+      `adapter_largest_size=trivial` (the lightest class you may set without an Override),
+      and the ticket meets every criterion of `trivial.md`; otherwise, or in doubt, `small`
+      (one or two files the ticket names or clearly implies, no design, no data migration) or
+      `standard` (anything else), as `documents.md` (Size) defines them, never lighter than
+      `adapter_largest_size`. Doubt about `trivial` means `small`; doubt between `small` and
+      `standard` means `standard`. You classify from the ticket file, the
+      tracker issue and the adapter only, and open no project file for it: whether the target
+      and its current value match the code is the trivial implementer's first check, and a
+      mismatch escalates (`trivial.md`, Escalation).
+   Print one line, then write the three keys: `<KEY>: size <class> (<judge | user>):
+   <reason>.` It is the first text of the run, also on a resume with `size` recorded (print
+   it from the front matter): no progress line comes before it. The reason restates only what
+   `doc-check size` printed, quotes the Override line, or, for doubt, quotes the ticket words
+   that raise it. A switch away from `trivial` while `01-change.md` is not escalated is an
+   escalation (`trivial.md`, Escalation).
 
 ## 2. Find the step to run
 
-Read the front matter of each document in the ticket folder (outlines in `documents.md`) and
-run `doc-check doc <file>` on `02` and `04` when they exist (with `--ticket <ticket file>` when
-`approval: rejected`). The first row that matches decides:
+Read the front matter of each document in the ticket folder (outlines in `documents.md`;
+`01-change.md` in `trivial.md`) and run `doc-check doc <file>` on `02`, `04` and
+`01-change.md` when they exist (with `--ticket <ticket file>` when `approval: rejected`). The
+first row that matches decides. Rows 4a to 4e apply only to a ticket whose `size` is
+`trivial`; every other ticket, a legacy one written without `size` included, runs rows 1 to
+17 as before.
 
 | # | Condition | Run |
 |---|---|---|
 | 1 | Ticket in `DONE/`, or ticket `status: done` | Nothing. Report that the ticket is done. |
-| 2 | `02` or `04` has `approval: rejected`, with neither `approval_check=mismatch` nor `ticket_check=mismatch` | Stop. Ticket `status: rejected`. Report the rejection and its date; say that editing the ticket or that document reopens it. Never ask again. |
-| 3 | `02` or `04` has `approval: rejected` and a `mismatch` (the user edited the document or the ticket since) | Reopen: set `approval: pending`, empty `approved_on`, `approval_sha256` and `ticket_sha256`, say what changed, then go on with this table. |
+| 2 | `02`, `04` or `01-change.md` has `approval: rejected`, with neither `approval_check=mismatch` nor `ticket_check=mismatch` | Stop. Ticket `status: rejected`. Report the rejection and its date; say that editing the ticket or that document reopens it. Never ask again. |
+| 3 | `02`, `04` or `01-change.md` has `approval: rejected` and a `mismatch` (the user edited the document or the ticket since) | Reopen: set `approval: pending`, empty `approved_on`, `approval_sha256` and `ticket_sha256`, say what changed, then go on with this table. |
 | 4 | No requirement text (section 1, item 7) and no `01` | Stop before step 1. |
-| 5 | `01-functional-analysis.md` missing, or not `status: final` | Step 1 |
+| 4a | `size: trivial`, and `01-change.md` missing, `status: draft`, or `approval: changes-requested` | Trivial change (`trivial.md`, Change) |
+| 4b | `size: trivial`, `01-change.md` final, `approval_check` other than `match`: the change is written and its gate is pending | Trivial gate |
+| 4c | `size: trivial`, approved (`approval_check=match`), `commit` empty: the commit is pending | Trivial commit and PR text |
+| 4d | `size: trivial`, `commit` recorded, no `## PR` section | Trivial PR text (the PR part of the commit brief) |
+| 4e | `size: trivial`, otherwise: committed with its PR text | Rows 15 to 17 with `01-change.md` in place of `05-pr.md`: the automated review when on, then Close, `status: done` |
+| 5 | `01-functional-analysis.md` missing, or not `status: final` | Step 1 (small ticket: steps 1 and 2 in one analyst call, `steps.md` step 1) |
 | 6 | `02-technical-plan.md` missing, or not `status: final` | Step 2 |
-| 7 | `03-plan-review.md` is missing, and plan review is on or `02` has no recorded approval (`approval_check` other than `match`) | Step 2, review part (the plan review when on, the claim audit always) |
+| 7 | `03-plan-review.md` is missing, and plan review is on or `02` has no recorded approval (`approval_check` other than `match`) | Step 2, review part: one verifier call, the plan review carrying the claim audit when plan review is on, the claim audit alone otherwise |
 | 8 | `02` has `approval: changes-requested` | Step 2, revision with the requests in its Approval section |
 | 9 | `02` has `approval_check` other than `match` | Step 3 gate |
 | 10 | `04-implementation-report.md` missing, or not `status: final` | Step 4 |
@@ -141,7 +186,9 @@ Accept the older names `02-technical-analysis.md`, `03-adversarial-review.md` an
 
 Set the ticket file's `status` to match the step you run: `analysis` (steps 1 and 2),
 `plan-approval`, `implementation`, `implementation-approval`, `commit`, `pr`, `done`, or
-`rejected`. If `status` and the documents disagree, the documents win: fix `status` and say so.
+`rejected`; on the trivial path `implementation` (the change), `implementation-approval` (its
+gate), `commit`, `pr` and `done`. If `status` and the documents disagree, the documents win:
+fix `status` and say so.
 
 Layout `board`: before running any step on a ticket whose folder is in `TODO/`, move the
 folder to `IN-PROGRESS/` with `mv`. When the ticket closes, move it to `DONE/`. Keep any
@@ -151,7 +198,8 @@ folder to `IN-PROGRESS/` with `mv`. When the ticket closes, move it to `DONE/`. 
 
 For each step: read its section in `steps.md`, fill the brief from `briefs.md`, delegate,
 validate with the step's checklist, record, update `status`, and go to the next row of the
-table above. The only stops are: a gate the user has not answered, a stop row of the table
+table above. A trivial ticket follows `trivial.md` instead, part by part. The only stops
+are: a gate the user has not answered (the trivial gate included), a stop row of the table
 (rows 1, 2 and 4), a failure you cannot resolve with the subagents, the automated review once
 its wait budget is spent or `wait-review.sh` cannot run (`steps.md`, Options), and the end.
 Your turn ends only at one of them.
@@ -175,7 +223,8 @@ the review is posted or the budget is spent, and no stop or question to the user
 Waiting on a subagent through Monitor, sleep, a file watch or polling stays forbidden.
 
 **Validation.** A subagent's report is a claim, not a result. Check every item of the
-step's checklist. Re-run at least three of the strongest claims yourself (open the
+step's checklist (on the trivial path, the re-checks of `trivial.md`). Re-run at least three
+of the strongest claims yourself (open the
 `file:line`, run the command, fetch the URL) and record each as a `J<n>` row of the
 document's `Judge verification` section. Run `doc-check folder <ticket folder> --size <size>`:
 for a small ticket, every `over=yes` is a defect. Run `doc-check claims <document>`: every
@@ -187,16 +236,20 @@ it and stop for the user.
 **Claim audit.** A verifier audits every finished document claim by claim, your own sections
 included, inside the reviews that already run: `01` and `02` in the step 2 review (always,
 plan review on or off), `04` in the implementation review, `05` and `06` before step 7 closes
-(`steps.md`). An unsupported statement presented as fact is BLOCKING.
+(`steps.md`). An unsupported statement presented as fact is BLOCKING. The trivial path runs
+no verifier (contract 17): there `doc-check claims`, `doc-check size --diff` and your own
+re-run of the check stand in for the audit, and the claim form binds you the same way.
 
 **Judge edits.** In a document a subagent wrote, you edit only the front matter, the Approval
 section and the Judge verification section. You also save a verifier's report verbatim (`03`,
 section 9 of `04`, the Claim audit section of `05`) with your Judge disposition after it,
 write the Commit section of `04` at step 6, and write the Automated review section of `05`
-(`steps.md`, Options). Every other correction, however small (a wrong citation, a word too
+(`steps.md`, Options). In `01-change.md` you write the front matter, Approval, Commit, Judge
+verification and Automated review sections; the implementer writes the rest, the PR section
+included. Every other correction, however small (a wrong citation, a word too
 many, a typo), goes back to the subagent that wrote the document.
 
-## 4. Approval gates (steps 3 and 5)
+## 4. Approval gates (steps 3 and 5, and the trivial gate)
 
 A gate is passed by the user, in a session, after seeing what they approve. Once that
 approval is recorded (section 2), every later session resumes after the gate without asking
@@ -248,7 +301,8 @@ again. A gate without a recorded approval is handled like this:
 5. **Language.** Code, comments, commit messages and PR text are in English. The plan
    documents follow the adapter option "Language of the plan documents". Chat follows the
    user's language.
-6. **Brevity in chat.** Section 6 is the whole chat output. Detail goes in the documents.
+6. **Brevity in chat.** The size line (section 1, item 8) and section 6 are the whole chat
+   output. Detail goes in the documents.
 7. **Verification uses the adapter.** Only Run and verify rows with Status `proven` count as
    verification. A new verification command is written to the adapter as `proven` only when
    the project's own configuration supports it (a runner configured in the project: a
@@ -271,10 +325,14 @@ again. A gate without a recorded approval is handled like this:
     answer, and never pass a gate. A gate whose approval is already recorded is behind
     you, not in front of you.
 11. **Proportion.** Documents, evidence and review rounds are sized to the ticket. You set
-    the size once (`documents.md`, Size) and enforce the small-ticket budgets with
+    the size once (section 1, item 8; `documents.md`, Size) and enforce the budgets with
     `doc-check folder`; the subagents do not decide it. No step is skipped and no gate is
-    passed for the sake of speed, but nothing is padded. Every brief carries the size and
-    the budgets that apply.
+    passed for the sake of speed, but nothing is padded. The one exception is a `trivial`
+    ticket (contract 17): its short path (`trivial.md`) runs one implementer call, one
+    document, your re-run of the check and one gate, and escalates to `small`, one way, on a
+    second file, a failed check, a mismatch with the ticket or doubt. The golden rule and the
+    gate before a commit hold for every size. Every brief carries the size and the budgets
+    that apply.
 12. **Commands and artifacts.** Subagents run only the adapter's Run and verify commands,
     the commands the approved plan names, and read-only inspection that executes no project
     code (reading files, `git status`, `git diff`, `git log`, `git show`, `ls`, `grep`). A
@@ -293,10 +351,13 @@ At every stop, the stop after step 4 (gate 5) and every stop before step 1 inclu
 chat output is exactly these four lines, in the user's language: no preamble, no summary
 before or after them, no tables, no extra bullets. Steps are numbered 1 to 7 only; the wait
 for the automated PR review is named "automated review", never a step number, and its stop
-names the resume command, `/jaiminho:workflow <KEY>`, in "Needed from you".
+names the resume command, `/jaiminho:workflow <KEY>`, in "Needed from you". The trivial path
+has no step numbers: its stops are "stopped at trivial gate", "rejected at trivial gate" and
+"trivial change failed". The size line printed before the first brief is not part of these
+four lines.
 
 ```
-<KEY>: <stopped before step 1 | stopped at step N gate | stopped at automated review | rejected at step N | step N failed | done>. <one-sentence result>
+<KEY>: <stopped before step 1 | stopped at step N gate | stopped at trivial gate | stopped at automated review | rejected at step N | rejected at trivial gate | step N failed | trivial change failed | done>. <one-sentence result>
 Re-checked: <document number and J ids, then a few words each, e.g. "01 J1-J3, 02 J1-J4: quote, stats.py:6, unit tests", or "nothing">
 Needed from you: <the decisions or answers, one line, or "nothing">
 Documents: <ticket folder path, or "none">

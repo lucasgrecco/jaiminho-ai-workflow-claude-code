@@ -30,7 +30,10 @@ A typed `/jaiminho:workflow KEY` with no adapter or ticket file runs the onboard
 step inline first. Re-running it resumes from the first step whose document is missing, not final,
 or waiting for your answer. Figures from the pilot on small tickets: steps 1 to 3 take 6 to 9
 minutes and about 2 to 3 dollars; onboarding a Drupal multisite takes 5 to 8 minutes and 2 to 3
-dollars. Every subagent runs on Opus at xhigh effort; the session itself runs on your default model.
+dollars. A trivial ticket (one file, an exact new value; measured on a one-line CSS change) takes
+about 2 minutes and 0.8 to 1.2 dollars to its approval gate, and about 2 minutes and 1 dollar for
+the commit and PR text after you approve. Every subagent runs on Opus at xhigh effort; the session
+itself runs on your default model.
 
 ## Requirements
 
@@ -171,7 +174,8 @@ two profiles in a project, answer the onboarding profile question: its Tools row
 
 The workflow sizes its documents, evidence and review rounds to the ticket: a small ticket (one or
 two files, no design, no data migration) has hard word and evidence budgets that the judge
-measures with `plugins/jaiminho/bin/doc-check.py`, but no step or approval gate is skipped. An
+measures with `plugins/jaiminho/bin/doc-check.py`, but no step or approval gate is skipped; only a
+trivial ticket takes the short path (The workflow, Sizes), and it keeps its approval gate. An
 approval you give at a gate is recorded in the document's front matter with the sha256 of the
 approved text, and a later session resumes after that gate without asking again, as long as the
 text is unchanged. A changed document is asked again; a rejected one stays rejected until you edit
@@ -214,7 +218,9 @@ Rules the skills enforce, from `docs/contract.md`:
   the sha256 of the text you approved; an edited document is asked again; a rejected one stays
   rejected until you edit it or the ticket.
 - **Proportion.** A small ticket (one or two files, no design, no data migration) has word and
-  evidence caps measured by `doc-check.py`; no step or gate is skipped for speed.
+  evidence caps measured by `doc-check.py`; no step or gate is skipped for speed, except on the
+  trivial path (Sizes, below; contract 17), which keeps the golden rule and the gate before the
+  commit.
 - **Commands.** Subagents run only the adapter's Run and verify commands or those the approved plan
   names, and leave the working tree clean except the plan's files. The commit happens only at
   step 6, by the implementer, after your approval.
@@ -241,6 +247,25 @@ when it is spent does the session stop at "automated review", with the ticket at
 name the command that resumes the wait. The script reads through `gh` or `glab` and exits 0 when
 the review is posted, 3 when its time runs out, 4 when neither CLI is installed. This is the one
 wait the workflow allows; it never waits on a subagent.
+
+### Sizes
+
+Before the first brief the judge classifies the ticket from its text, the tracker issue and the
+adapter (`doc-check.py size` reports the facts: files named, design links, trigger words such as
+migration, schema or permission), records `size`, `size_reason` and `size_set_by` in the ticket
+file, and prints the class and the reason as its first chat line. An Overrides line
+`Size: trivial|small|standard` in the ticket wins.
+
+| Size | When | Path |
+|---|---|---|
+| trivial | one file or one configuration value; the ticket states the exact target and new value (or asset); no logic, schema, dependency, access, security, data or content-model change; one check proves it | one implementer call makes the change and writes `01-change.md` (at most 150 words); the judge re-runs the check; one approval gate; after it, the commit and a PR text of at most 80 words in the same document. No analysis, plan or verifier. A second file, a value that differs from the ticket, a failed check or a diff over 20 lines escalates it to small, one way, keeping its evidence |
+| small | one or two files, no design, no data migration | the seven steps with word and evidence caps; steps 1 and 2 in one analyst call, then one verifier call |
+| standard | anything else, or unsure between small and standard | the seven steps, full outlines |
+
+Two optional Workflow options rows of the adapter control it: `Trivial path` (`yes` by default;
+`no` turns the short path off) and `Largest size without asking` (`trivial` by default; `small` or
+`standard` is the lightest class the judge may set without an Override). Onboarding never asks for
+them; a missing row means the default. Tickets written before sizes existed run as before.
 
 ## Troubleshooting
 

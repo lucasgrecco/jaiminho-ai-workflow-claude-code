@@ -263,3 +263,15 @@ Details and evidence: `docs/plugin-mechanics.md`. These are binding on every par
 3. A verifier audits finished text claim by claim, the judge's own sections included. An
    unsupported statement presented as fact is a blocking finding.
 4. The workflow never writes to a tracker. The tracker comment is a draft for the user.
+
+## 17. Sizes
+
+1. The judge classifies every ticket as trivial, small or standard before the first brief and
+   records the class and its reason in the ticket file. A ticket override wins.
+2. A trivial ticket (one file or one value, exact target and value stated, no logic, schema,
+   dependency, access or data change, one check proves it) runs a short path: one implementer
+   call, one document, the judge's own re-run, one approval gate, commit, short PR text. This is
+   the one exception to the rule that no step is skipped.
+3. Escalation from trivial to small is automatic and one-way on a second file, a failed check,
+   a mismatch with the ticket, or doubt.
+4. The golden rule and the approval gate before a commit hold for every size.

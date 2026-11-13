@@ -3,6 +3,7 @@
 ```
 <ticket folder>/
   <KEY>.md                     ticket file (from /jaiminho:ticket)
+  01-change.md                 trivial path only: the whole ticket in one document (trivial.md)
   01-functional-analysis.md    step 1
   02-technical-plan.md         step 2, approval of step 3 at the top
   03-plan-review.md            step 2, the verifier's report: plan review (option) and claim audit
@@ -20,12 +21,13 @@ section holds the user's words verbatim, and `approval_sha256` equals the docume
 body hash (`doc-check doc` prints `approval_check=match`); a later session resumes after that
 gate without asking again (SKILL.md section 2). The body hash covers the text below the front
 matter without the sections only the judge writes (Approval, Commit, Judge verification, Judge
-disposition, Claim audit, Automated review), so recording the answer does not change it, and
-any other edit does.
+disposition, Claim audit, Automated review; in `01-change.md` also its PR section, written
+after the approval), so recording the answer does not change it, and any other edit does.
 
 The ticket file's front matter (template `templates/ticket.md`, written by
-`/jaiminho:ticket`): `ticket`, `title`, `tracker_url`, `site`, `created`, `status`. Its
-`status` is one of `todo` (written by the ticket skill), `analysis`, `plan-approval`,
+`/jaiminho:ticket`): `ticket`, `title`, `tracker_url`, `site`, `created`, `status`, and
+`size`, `size_reason`, `size_set_by`, empty until the workflow sets them (SKILL.md section 1,
+item 8; a ticket file without them is read as empty). Its `status` is one of `todo` (written by the ticket skill), `analysis`, `plan-approval`,
 `implementation`, `implementation-approval`, `commit`, `pr`, `done`, `rejected` (set by the
 workflow).
 
@@ -92,14 +94,22 @@ Longer output goes in `evidence/` and is cited by file name in the Result column
 
 Proportion (rule 11): documents, evidence and review rounds are sized to the ticket. The
 judge, not a subagent, sets the size once, before the first brief, from the ticket text, the
-tracker issue and the adapter, and states it with its reason in every brief:
+tracker issue and the adapter (SKILL.md section 1, item 8, with the facts `doc-check size`
+prints), records it in the ticket file and states it with its reason in every brief:
 
+- `trivial`: one file or one configuration value; the ticket states the exact target and the
+  exact new value (or the exact asset); no logic, schema, dependency, access, security, data
+  or content-model change; reverting one commit undoes it; one check proves it. It runs the
+  short path of `trivial.md` with its own budget (`01-change.md` at most 150 words, its PR
+  section at most 80) and escalates to `small`, one way, on a second file, a failed check, a
+  mismatch with the ticket or doubt.
 - `small`: the change touches one or two files (the files the ticket names or clearly
   implies), needs no design (no design link, frame or visual detail to match) and no data
   migration (no schema, database, stored content or configuration import to change).
 - `standard`: anything else, and any ticket the judge is unsure about. When step 1 or step 2
   shows that a small ticket is bigger (a third file, a design, a migration), the judge makes it
-  standard, says so in Judge verification and in every later brief.
+  standard, says so in Judge verification and in every later brief, and records it in the
+  ticket file (`size`, `size_reason`, `size_set_by: judge`).
 
 **Budgets for a small ticket** (hard caps, measured by `doc-check folder <ticket folder> --size
 small`, which counts the words of the body without the judge's sections and without the

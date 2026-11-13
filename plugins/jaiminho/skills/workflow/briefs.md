@@ -7,7 +7,9 @@ plugin. Paths inside the project are fine. Every brief carries the golden-rule b
 Proportion rule, the ticket's size and its budgets, and the Commands rule: the common header
 for most roles, its own lines for the commit brief. Each brief, a revision or a fix round
 included, goes in one new Agent call with `run_in_background: false` that you wait for: never
-in the background, never through SendMessage.
+in the background, never through SendMessage. The trivial path's briefs ("Implementer,
+trivial", "Implementer, trivial commit", "Implementer, trivial restore") are in `trivial.md`
+and start with the golden-rule block below.
 
 ## Golden-rule block (first in every brief, whatever the ticket names)
 
@@ -114,10 +116,40 @@ change and why, no implementation. Follow this outline and front matter exactly:
 Measure the current behaviour on {{environment}}: {{URLs, pages, widths, states to check}}.
 Save raw output under {{ticket folder}}/evidence/. List every factual claim the ticket and its
 User comments make in section 4, quoted, with a verdict and your evidence for it.
+Evidence from the trivial attempt (a ticket escalated from trivial; otherwise "none"): {{the
+escalation reason and the Evidence table of 01-change.md, verbatim}}. Re-run or re-read what
+01 cites from it: a row of 01-change.md is not a row of 01.
 Before you report, run `python3 {{doc-check path}} claims {{ticket folder}}/01-functional-analysis.md`
 (the judge runs it after you either way) and fix every flag: a reference, an Evidence row, a
 quote, or a move to "Inferred, not verified".
 Leave the front matter at status: draft; the judge sets final after validating it.
+```
+
+## Analyst, steps 1 and 2 (small ticket)
+
+One call for both documents when the ticket is small and `02` does not exist yet (`steps.md`,
+step 1). The judge validates `01` first, then `02`, with the checklists of both steps.
+
+```
+{{common header}}
+
+Task, in this order:
+1. Write {{ticket folder}}/01-functional-analysis.md, functional only: what must change and
+   why, no implementation, with this outline and front matter: {{outline of 01, short form}}
+   Measure the current behaviour on {{environment}}: {{URLs, pages, widths, states to check}}.
+   Save raw output under {{ticket folder}}/evidence/. List every factual claim the ticket and
+   its User comments make in section 4, quoted, with a verdict and your evidence for it.
+   Evidence from the trivial attempt: {{as in "Analyst, step 1", or none}}
+2. Then write {{ticket folder}}/02-technical-plan.md from your 01: current implementation with
+   file:line, feasibility verdict per requirement, exactly one option unless the ticket asks
+   for alternatives, ordered plan, test plan, risks and rollback, with this outline and front
+   matter (status: draft, approval: pending): {{outline of 02, short form}}
+   Every plan step maps to an FR of 01 and names the files it changes. The test plan covers
+   every AC with a check that would fail without the change, using the proven commands above.
+   An evidence row of 01 is not a row of 02: re-run or re-read what 02 cites.
+Before you report, run `python3 {{doc-check path}} claims` on both files (the judge runs it
+after you either way) and fix every flag. Leave both at status: draft; the judge sets final
+after validating each.
 ```
 
 ## Analyst, step 2

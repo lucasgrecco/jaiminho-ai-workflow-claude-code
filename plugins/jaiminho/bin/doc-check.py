@@ -3,10 +3,12 @@
 
 Usage:
   python3 doc-check.py doc <document.md> [--ticket <ticket file>]
-  python3 doc-check.py folder <ticket folder> --size small|standard
+  python3 doc-check.py folder <ticket folder> --size trivial|small|standard
   python3 doc-check.py tree <repository> [--rev <revision>] -- <file> [<file> ...]
   python3 doc-check.py claims <document.md> [<document.md> ...]
   python3 doc-check.py chat <ticket folder> [--text <the four chat lines>]   (stdin without --text)
+  python3 doc-check.py size <ticket file> [--adapter <PROJECT.md>] [--text <tracker text>]
+                            [--diff [--repo <repository>] [--base <revision>]]
 
 doc     Front matter, body hash, approval state and word count of one document. Prints key=value:
           front_matter=yes|no, status, approval, approved_on, approval_sha256 (as recorded),
@@ -14,7 +16,8 @@ doc     Front matter, body hash, approval state and word count of one document. 
         The body is the text below the front matter without the sections only the judge writes:
         a level-2 heading starting with Approval, Commit, Judge verification, Judge disposition,
         Claim audit (the verifier's, saved by the judge), Automated review or PR review (its older
-        name) (an optional "N. " prefix is allowed) runs to the next level-2 heading. body_sha256
+        name), or a heading that is exactly "PR" (the PR text of 01-change.md, written after the
+        approval) (an optional "N. " prefix is allowed) runs to the next level-2 heading. body_sha256
         is the sha256 of that body; words counts the words in it outside the "## Evidence" section
         (budgets cap prose, not evidence); evidence_words counts that section.
         approval_check: match (approval approved or rejected, approved_on set, approval_sha256
@@ -23,9 +26,11 @@ doc     Front matter, body hash, approval state and word count of one document. 
         pending (anything else).
         ticket_check (with --ticket, when the document records ticket_sha256): match or mismatch
         against the ticket file's body_sha256.
-folder  Words per document, evidence file count and, for a small ticket, the budgets of
-        documents.md: 01 under 300 words, 02 under 400, 04 under 500, 05 under 250, at most 5
-        evidence files. Prints one line per item and budget=ok|over. Exit 0 either way.
+folder  Words per document, evidence file count and the budgets of documents.md. Small ticket:
+        01 under 300 words, 02 under 400, 04 under 500, 05 under 250, at most 5 evidence files
+        (01-change.md has no small budget). Trivial ticket: 01-change.md at most 150 words, its
+        "## PR" section at most 80 (pr_words). Prints one line per item and budget=ok|over.
+        Exit 0 either way.
 tree    sha256 over the content of the named files (path, then content; a missing file counts as
         absent), in the working tree or, with --rev, at that revision. Compares what the user
         approved at gate 5 with what the commit holds.
@@ -59,6 +64,38 @@ chat    The four-line chat output of the workflow, before it is printed. Flags: 
         "02 J1-J3"), rechecked_unnamed (the second line names no J<n> and is more than three
         words, e.g. not "nothing"), trigger (as in claims; a sentence starting "Inferred:" or
         "Not verified:", or naming a J<n> or [E<n>], is not flagged). Exit 1 when flagged.
+size    Facts the judge uses to set a ticket's size (trivial, small, standard). It reports; the judge
+        decides. Read from the ticket file: the title, Source of truth, User comments and any
+        section whose heading starts with Requirement, Description or Acceptance criteria (HTML
+        comments left out), plus --text (the tracker description and acceptance criteria). Prints:
+          requirement_words  words of User comments, Requirement, Description, Acceptance criteria
+                             and --text
+          files_named, file=<path>    distinct code or configuration files named
+          assets_named, asset=<path>  distinct image, font, video or document files named
+          values_named, value=<v>     exact values: hex colours, CSS lengths, tag ids (GTM-, G-,
+                                      UA-, AW-), `code` spans and double-quoted strings
+          from_to=yes|no              a "from X to Y", "replace X with Y", "X -> Y" or
+                                      "de X para Y" form
+          design_links=N              links to Figma, Zeplin, InVision, Adobe XD, Sketch, Miro, Framer
+          trigger_words=<word:n,...>  words of a change that is not trivial (SIZE_TRIGGERS below):
+                                      migration, schema, database, permission, access, security,
+                                      update hook, composer, dependency, function, test ...
+          vague_words=<word:n,...>    improve, nicer, modern, maybe, something ... (VAGUE below)
+          override_size               the Overrides line "Size: trivial|small|standard", or none
+          recorded_size, recorded_set_by   the ticket front matter size and size_set_by, or none
+          trivial_blockers=<list|none>     the facts above that rule trivial out: more than one file
+                                      named, a design link, a trigger word, a vague word, no exact
+                                      value or asset, no requirement text, more than 100
+                                      requirement words
+        With --adapter, the Workflow options rows that bound the size, or their defaults when absent:
+          adapter_trivial_path=yes|no (default yes), adapter_largest_size=trivial|small|standard
+          (default trivial: the lightest class the judge may set without a ticket Override).
+        With --diff (after the change), the working tree of --repo (default: the current directory)
+        against --base (default HEAD), untracked files included:
+          diff_files, diff_added, diff_deleted, diff_lines (added + deleted),
+          diff_file=<path> added=<n> deleted=<n>, and trivial_diff=ok|over|empty (over: more than
+          one file or more than 20 changed lines; empty: nothing changed).
+        Exit 0, or 2 on usage errors (a --diff outside a git repository included).
 
 Read-only. Python 3 standard library only. Exit 2 on usage errors.
 """
@@ -68,8 +105,9 @@ import re
 import subprocess
 import sys
 
-JUDGE_SECTIONS = re.compile(r'^## +(?:\d+\.\s*)?(Approval|Commit|Judge verification|Judge disposition|Claim audit|Automated review|PR review)\b', re.I)
+JUDGE_SECTIONS = re.compile(r'^## +(?:\d+\.\s*)?(Approval|Commit|Judge verification|Judge disposition|Claim audit|Automated review|PR review|PR(?=\s*$))\b', re.I)
 EVIDENCE_SECTION = re.compile(r'^## +(?:\d+\.\s*)?Evidence\s*$', re.I)
+PR_SECTION = re.compile(r'^## +(?:\d+\.\s*)?PR\s*$', re.I)
 WORD = re.compile(r"[A-Za-z0-9_]+(?:['’.\-][A-Za-z0-9_]+)*")
 SMALL_BUDGET = {  # document name prefix -> words it must stay under
     '01-': 300,
@@ -78,6 +116,9 @@ SMALL_BUDGET = {  # document name prefix -> words it must stay under
     '05-': 250,
 }
 EVIDENCE_MAX = 5
+TRIVIAL_DOC = '01-change.md'
+TRIVIAL_MAX = 150     # words of prose in 01-change.md, at most
+TRIVIAL_PR_MAX = 80   # words of its "## PR" section, at most
 
 
 def usage(msg):
@@ -180,14 +221,29 @@ def cmd_doc(args):
     return 0
 
 
+def section_text(text, heading_re):
+    """The lines of the level-2 section whose heading matches, without the heading. Code fences are
+    respected."""
+    out, inside, fence = [], False, False
+    for line in text.split('\n'):
+        if line.lstrip().startswith('```'):
+            fence = not fence
+        if not fence and line.startswith('## '):
+            inside = bool(heading_re.match(line))
+            continue
+        if inside:
+            out.append(line)
+    return '\n'.join(out)
+
+
 def cmd_folder(args):
     size = None
     if '--size' in args:
         i = args.index('--size')
         size = args[i + 1] if i + 1 < len(args) else None
         args = args[:i] + args[i + 2:]
-    if len(args) != 1 or size not in ('small', 'standard'):
-        usage('folder takes one ticket folder and --size small|standard')
+    if len(args) != 1 or size not in ('trivial', 'small', 'standard'):
+        usage('folder takes one ticket folder and --size trivial|small|standard')
     folder = args[0]
     if not os.path.isdir(folder):
         usage('%s is not a directory' % folder)
@@ -196,6 +252,18 @@ def cmd_folder(args):
         if not re.match(r'^0\d-.*\.md$', name):
             continue
         _, _, words, ev_words = facts(os.path.join(folder, name), with_evidence=True)
+        if name == TRIVIAL_DOC:
+            cap = TRIVIAL_MAX if size == 'trivial' else None
+            bad = cap is not None and words > cap
+            _, body = split_front_matter(read(os.path.join(folder, name)))
+            pr = section_text(body, PR_SECTION)
+            pr_words = len(WORD.findall(pr))
+            pr_bad = size == 'trivial' and pr_words > TRIVIAL_PR_MAX
+            over |= bad or pr_bad
+            print('doc=%s words=%d budget=%s over=%s evidence_words=%d pr_words=%d pr_budget=%s pr_over=%s'
+                  % (name, words, ('at most %d' % cap) if cap else '-', 'yes' if bad else 'no', ev_words,
+                     pr_words, ('at most %d' % TRIVIAL_PR_MAX) if size == 'trivial' else '-', 'yes' if pr_bad else 'no'))
+            continue
         cap = SMALL_BUDGET.get(name[:3]) if size == 'small' else None
         bad = cap is not None and words >= cap
         over |= bad
@@ -628,6 +696,245 @@ def cmd_chat(args):
     return 1 if flags else 0
 
 
+# ---------------------------------------------------------------- size
+
+# Words that mark a change outside the trivial criteria (logic, schema, dependency, access, security,
+# data or content model). Data, not shipped prose: English and Portuguese forms, matched as whole
+# words. A false positive only costs the fast path; the judge reads the ticket either way.
+SIZE_TRIGGERS = (
+    ('migration', r'migrat\w*|migra(?:ção|ções|r)'),
+    ('schema', r'schemas?|esquemas?'),
+    ('database', r'databases?|banco de dados|sql'),
+    ('update hook', r'update hooks?|hook_update_n|hook_update_\d+|post_update\w*'),
+    ('install hook', r'hook_install|hook_schema'),
+    ('content model', r'content (?:types?|models?)|field storage|entity types?|tipos? de conteúdo'),
+    ('config import', r'config(?:uration)? import|drush cim|cim'),
+    ('permission', r'permissions?|permiss(?:ão|ões)'),
+    ('access', r'access control|access rules?|roles?|controle de acesso'),
+    ('authentication', r'authenticat\w*|authori[sz]\w*|oauth|sso|login|logout|passwords?|senhas?'),
+    ('security', r'security|vulnerab\w*|cve-[\d-]+|xss|csrf|injection|segurança'),
+    ('composer', r'composer'),
+    ('dependency', r'dependenc(?:y|ies)|dependênci\w*|npm install|yarn add|package\.json|upgrade'),
+    ('logic', r'functions?|methods?|raises?|exceptions?|validat\w*|conditions?|algorithms?|endpoints?|queries|query|cron'),
+    ('test', r'tests?|testes?'),
+)
+VAGUE = (
+    ('improve', r'improve\w*|melhor\w*'),
+    ('nicer', r'nicer|better|prettier|cleaner|bonit\w*'),
+    ('modern', r'modern\w*'),
+    ('maybe', r'maybe|perhaps|probably|talvez|provavelmente'),
+    ('something', r'something|somehow|algo|alguma coisa'),
+    ('like the design', r'like the design|as in the design|como no design'),
+    ('etc', r'etc'),
+)
+SIZE_TRIGGER_RE = [(n, re.compile(r'(?<![\w-])(?:' + p + r')(?![\w-])', re.I)) for n, p in SIZE_TRIGGERS]
+VAGUE_RE = [(n, re.compile(r'(?<![\w-])(?:' + p + r')(?![\w-])', re.I)) for n, p in VAGUE]
+CODE_EXT = ('css', 'scss', 'sass', 'less', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'vue', 'svelte', 'php',
+            'module', 'install', 'theme', 'inc', 'twig', 'html', 'htm', 'yml', 'yaml', 'json', 'xml', 'toml',
+            'ini', 'conf', 'py', 'rb', 'go', 'java', 'kt', 'swift', 'c', 'h', 'cpp', 'cs', 'sh', 'md', 'txt',
+            'sql', 'liquid', 'njk', 'hbs', 'ejs', 'erb', 'env', 'lock')
+ASSET_EXT = ('png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico', 'avif', 'bmp', 'tif', 'tiff', 'mp4', 'webm',
+             'mov', 'mp3', 'wav', 'pdf', 'woff', 'woff2', 'ttf', 'otf', 'eot')
+PATH_RE = re.compile(r'(?<![\w/.-])((?:[\w@.-]+/)*[\w@-][\w@.-]*\.(%s))(?::\d+(?:-\d+)?)?(?![\w-])'
+                     % '|'.join(sorted(CODE_EXT + ASSET_EXT, key=len, reverse=True)), re.I)
+LIBRARY_NAMES = ('node.js', 'vue.js', 'next.js', 'nuxt.js', 'react.js', 'three.js', 'd3.js', 'chart.js',
+                 'express.js', 'alpine.js', 'ember.js', 'backbone.js')  # names, not files
+URL_ANY = re.compile(r'\b[a-z][a-z0-9+.-]*://[^\s`\'"<>)\]]+', re.I)
+DESIGN_RE = re.compile(r'figma\.com|zeplin\.io|invisionapp\.com|xd\.adobe\.com|sketch\.cloud|miro\.com|framer\.com', re.I)
+VALUE_RES = (
+    re.compile(r'(?<![\w&])#[0-9a-f]{3,8}(?![\w-])', re.I),
+    re.compile(r'(?<![\w.])-?\d+(?:\.\d+)?(?:px|rem|em|vh|vw|pt|%)(?![\w])', re.I),
+    re.compile(r'(?<![\w-])(?:GTM|UA|G|AW|DC)-[A-Z0-9][A-Z0-9-]{3,}(?![\w-])'),
+    re.compile(r'`([^`\n]+)`'),
+    re.compile(r'"([^"\n]+)"|“([^”\n]+)”'),
+)
+FROM_TO_RE = re.compile(r'\bfrom\b.{1,120}?\bto\b|\breplace\b.{1,120}?\bwith\b|->|→|\bde\b.{1,120}?\bpara\b|'
+                        r'\bsubstitu\w*\b.{1,120}?\bpor\b|\btroc\w*\b.{1,120}?\bpor\b', re.I | re.S)
+REQ_HEADING = re.compile(r'^## +(?:\d+\.\s*)?(User comments|Requirement|Description|Acceptance criteria)', re.I)
+SCAN_HEADING = re.compile(r'^## +(?:\d+\.\s*)?(User comments|Requirement|Description|Acceptance criteria|Source of truth)', re.I)
+SIZE_OVERRIDE_RE = re.compile(r'^\s*(?:[-*]\s+)?Size\s*:\s*(trivial|small|standard)\b', re.I | re.M)
+SIZE_CLASSES = ('trivial', 'small', 'standard')
+REQ_WORDS_MAX = 100
+DIFF_FILES_MAX = 1
+DIFF_LINES_MAX = 20
+
+
+def strip_comments(text):
+    return re.sub(r'<!--.*?-->', ' ', text, flags=re.S)
+
+
+def sections_matching(body, heading_re):
+    """Text of every level-2 section whose heading matches, HTML comments removed."""
+    out, inside, fence = [], False, False
+    for line in strip_comments(body).split('\n'):
+        if line.lstrip().startswith('```'):
+            fence = not fence
+        if not fence and line.startswith('## '):
+            inside = bool(heading_re.match(line))
+            continue
+        if inside:
+            out.append(line)
+    return '\n'.join(out)
+
+
+def counted(regexes, text):
+    out = []
+    for name, rx in regexes:
+        n = len(rx.findall(text))
+        if n:
+            out.append((name, n))
+    return out
+
+
+def adapter_options(path):
+    """{option: value} from the Workflow options table of an adapter."""
+    opts, inside = {}, False
+    for line in strip_comments(read(path)).split('\n'):
+        if line.startswith('## '):
+            inside = line[3:].strip() == 'Workflow options'
+            continue
+        if inside and line.strip().startswith('|'):
+            cells = split_cells(line)
+            if len(cells) >= 2 and not is_separator(line) and cells[0] != 'Option':
+                opts[cells[0]] = cells[1]
+    return opts
+
+
+def git_diff_facts(repo, base):
+    """[(path, added, deleted)] for the working tree against base, untracked files included."""
+    p = subprocess.run(['git', '-C', repo, 'rev-parse', '--show-toplevel'], capture_output=True, text=True)
+    if p.returncode != 0:
+        usage('--diff: %s is not inside a git repository' % repo)
+    top = p.stdout.strip()
+    p = subprocess.run(['git', '-C', top, 'diff', '--numstat', base, '--'], capture_output=True, text=True)
+    if p.returncode != 0:
+        usage('--diff: git diff --numstat %s failed: %s' % (base, p.stderr.strip()[:200]))
+    out = []
+    for line in p.stdout.splitlines():
+        parts = line.split('\t', 2)
+        if len(parts) == 3:
+            add = int(parts[0]) if parts[0].isdigit() else 0
+            dele = int(parts[1]) if parts[1].isdigit() else 0
+            out.append((parts[2], add, dele))
+    p = subprocess.run(['git', '-C', top, 'ls-files', '--others', '--exclude-standard', '-z'], capture_output=True)
+    for rel in [x for x in p.stdout.decode('utf-8', 'replace').split('\0') if x]:
+        try:
+            with open(os.path.join(top, rel), 'rb') as fh:
+                data = fh.read()
+            n = 0 if b'\0' in data else data.count(b'\n') + (1 if data and not data.endswith(b'\n') else 0)
+        except OSError:
+            n = 0
+        out.append((rel, n, 0))
+    return out
+
+
+def cmd_size(args):
+    opts = {'--adapter': None, '--text': None, '--repo': None, '--base': None}
+    diff = False
+    rest = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in opts:
+            if i + 1 >= len(args):
+                usage('%s needs a value' % a)
+            opts[a] = args[i + 1]
+            i += 2
+            continue
+        if a == '--diff':
+            diff = True
+            i += 1
+            continue
+        rest.append(a)
+        i += 1
+    if len(rest) != 1 or not os.path.isfile(rest[0]):
+        usage('size takes one ticket file')
+    if (opts['--repo'] or opts['--base']) and not diff:
+        usage('--repo and --base go with --diff')
+    fm, body = split_front_matter(read(rest[0]))
+    fm = fm or {}
+    title = fm.get('title', '')
+    req = sections_matching(body, REQ_HEADING)
+    extra = opts['--text'] or ''
+    scan = '\n'.join((title, sections_matching(body, SCAN_HEADING), extra))
+    req_words = len(WORD.findall(req + '\n' + extra))
+    design = len(DESIGN_RE.findall(scan))
+    no_urls = URL_ANY.sub(' ', scan)
+    files, assets = [], []
+    for m in PATH_RE.finditer(no_urls):
+        path, ext = m.group(1), m.group(2).lower()
+        if path.lower() in LIBRARY_NAMES:
+            continue
+        target = assets if ext in ASSET_EXT else files
+        if path not in target:
+            target.append(path)
+    values = []
+    for rx in VALUE_RES:
+        for m in rx.finditer(no_urls):
+            v = next((g for g in m.groups() if g), None) if m.groups() else m.group(0)
+            v = (v or m.group(0)).strip()
+            if v and v not in values:
+                values.append(v)
+    from_to = bool(FROM_TO_RE.search(no_urls))
+    triggers = counted(SIZE_TRIGGER_RE, no_urls)
+    vague = counted(VAGUE_RE, no_urls)
+    om = SIZE_OVERRIDE_RE.search(sections_matching(body, re.compile(r'^## +Overrides\b', re.I)))
+    override = om.group(1).lower() if om else 'none'
+    blockers = []
+    if len(files) > 1:
+        blockers.append('files_named=%d' % len(files))
+    if design:
+        blockers.append('design_links=%d' % design)
+    if triggers:
+        blockers.append('trigger_words=' + ','.join(n for n, _ in triggers))
+    if vague:
+        blockers.append('vague_words=' + ','.join(n for n, _ in vague))
+    if not values and not assets:
+        blockers.append('no exact value or asset named')
+    if req_words == 0:
+        blockers.append('no requirement text')
+    elif req_words > REQ_WORDS_MAX:
+        blockers.append('requirement_words=%d over %d' % (req_words, REQ_WORDS_MAX))
+    rows = git_diff_facts(opts['--repo'] or '.', opts['--base'] or 'HEAD') if diff else None
+    print('file=%s' % rest[0])
+    print('requirement_words=%d' % req_words)
+    print('files_named=%d' % len(files))
+    for f in files:
+        print('file_named=%s' % f)
+    print('assets_named=%d' % len(assets))
+    for f in assets:
+        print('asset=%s' % f)
+    print('values_named=%d' % len(values))
+    for v in values:
+        print('value=%s' % v[:80])
+    print('from_to=%s' % ('yes' if from_to else 'no'))
+    print('design_links=%d' % design)
+    print('trigger_words=%s' % (','.join('%s:%d' % t for t in triggers) or 'none'))
+    print('vague_words=%s' % (','.join('%s:%d' % t for t in vague) or 'none'))
+    print('override_size=%s' % override)
+    print('recorded_size=%s' % (fm.get('size') or 'none'))
+    print('recorded_set_by=%s' % (fm.get('size_set_by') or 'none'))
+    print('trivial_blockers=%s' % ('; '.join(blockers) or 'none'))
+    if opts['--adapter']:
+        a = adapter_options(opts['--adapter'])
+        tp = a.get('Trivial path', '').strip().lower()
+        ls = a.get('Largest size without asking', '').strip().lower()
+        print('adapter_trivial_path=%s' % (tp if tp in ('yes', 'no') else 'yes'))
+        print('adapter_largest_size=%s' % (ls if ls in SIZE_CLASSES else 'trivial'))
+    if diff:
+        added = sum(r[1] for r in rows)
+        deleted = sum(r[2] for r in rows)
+        print('diff_files=%d' % len(rows))
+        print('diff_added=%d' % added)
+        print('diff_deleted=%d' % deleted)
+        print('diff_lines=%d' % (added + deleted))
+        for path, a_, d_ in rows:
+            print('diff_file=%s added=%d deleted=%d' % (path, a_, d_))
+        state = 'empty' if not rows else ('over' if len(rows) > DIFF_FILES_MAX or added + deleted > DIFF_LINES_MAX else 'ok')
+        print('trivial_diff=%s' % state)
+    return 0
+
+
 def main(argv):
     if len(argv) < 2 or argv[1] in ('-h', '--help'):
         sys.stdout.write(__doc__)
@@ -643,6 +950,8 @@ def main(argv):
         return cmd_claims(args)
     if cmd == 'chat':
         return cmd_chat(args)
+    if cmd == 'size':
+        return cmd_size(args)
     usage('unknown command %s' % cmd)
 
 

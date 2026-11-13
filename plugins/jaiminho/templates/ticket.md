@@ -5,6 +5,9 @@ tracker_url: <URL or none>
 site: <site from the adapter, or n/a>
 created: <YYYY-MM-DD>
 status: todo
+size:
+size_reason:
+size_set_by:
 ---
 
 # <KEY>: <title>
@@ -16,6 +19,8 @@ Project facts (URLs, commands, access) live in the adapter: PROJECT.md at the to
 which is in the main checkout and serves every worktree.
 status: todo | analysis | plan-approval | implementation | implementation-approval | commit | pr | done | rejected
 (the workflow sets it; the documents in this folder win when they disagree).
+size: trivial | small | standard, size_reason and size_set_by (judge | user): set by the workflow before the
+first step. Overrides "Size: <class>" sets it for this ticket.
 The workflow needs requirement text: tracker text, User comments, or a source of truth that states it.
 -->
 
@@ -31,7 +36,8 @@ The workflow needs requirement text: tracker text, User comments, or a source of
 ## Overrides
 
 <!-- Optional. Workflow options that differ from the adapter for this ticket only, one per line as
-     "<option>: <value>", e.g. "Max wait for automated PR review: 60" (minutes). -->
+     "<option>: <value>", e.g. "Max wait for automated PR review: 60" (minutes), or
+     "Size: trivial | small | standard" (wins over the workflow's own classification). -->
 
 ## User comments
 
