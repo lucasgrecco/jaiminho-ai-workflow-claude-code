@@ -1,4 +1,4 @@
-# jaiminho-ai-workflow
+# jaiminho-ai-workflow for Claude Code
 
 A Claude Code marketplace with two plugins that run the same ticket workflow in every project, in
 one or both Claude Code profiles (`~/.claude` = work, `~/.claude_personal` = personal).
