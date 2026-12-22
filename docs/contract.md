@@ -51,7 +51,8 @@ Non-goals: permission allowlists (every profile runs in auto mode), spend limits
 
 Seven steps. The orchestrating session is the **judge**: it delegates every step to subagents and
 validates what they return against evidence. It does not execute steps itself, except steps 6 and
-7: it commits through `commit-approved.py` only, and writes the PR text.
+7: it commits through `commit-approved.py` only, and writes the PR text. The ticket closes only once
+its PR exists (section 15).
 
 | Step | What | Output in the ticket folder |
 |---|---|---|
@@ -64,7 +65,8 @@ validates what they return against evidence. It does not execute steps itself, e
 | 7 | Short PR title and description | `05-pr.md` |
 
 Optional, driven by the adapter's Workflow options: tracker comment draft `06-tracker-comment.md`,
-worktree per ticket, wait for automated PR review. Evidence files go in `evidence/`.
+worktree per ticket, push and open the PR, wait for automated PR review. Evidence files go in
+`evidence/`.
 
 Rules the skill must carry (they used to live in ticket files and per-project memory):
 
@@ -248,13 +250,21 @@ Details and evidence: `docs/plugin-mechanics.md`. These are binding on every par
 4. A Tools row may say not used for a profile; the doctor then skips that profile.
 5. A proven Tools row names exactly one exercised provider.
 
-## 15. Automated review wait
+## 15. The PR and its automated review
 
-1. With the option on and a PR open, the session waits for the automated reviewer through
-   plugins/jaiminho/bin/wait-review.sh, polling until the review is posted or the budget
-   (30 minutes by default, adapter or ticket override) is spent. Only then does it stop and
+1. With the option on and a PR that holds the ticket's last commit, the session waits for the
+   automated reviewer through plugins/jaiminho/bin/wait-review.sh, polling until the review is posted
+   or the budget (10 minutes by default, adapter or ticket override) is spent. Only then does it stop and
    name the resume command. This is the one permitted wait; waiting on subagents stays
    forbidden.
+2. A ticket closes only when an open or merged PR of its branch contains its last commit and, with the
+   wait on, its review is done: every accepted comment has its follow-up commit, which must be in the PR
+   too, with no second wait. Until then it stays at `pr`. Exceptions: no file changed, and the user's own
+   statement about the PR (for that commit) or the review, recorded verbatim with its date.
+3. The push and the PR happen only through `pull-request.py open`, when "Push and open the PR" is `yes`
+   (adapter or ticket override, `no` when absent), and are covered by the approval of the
+   implementation, with no gate of their own. It pushes exactly the approved commit, never forced, and
+   refuses commits the approval does not cover.
 
 ## 16. Golden rule enforcement
 

@@ -15,6 +15,7 @@ allowed-tools:
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/adapter-lint.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/doc-check.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/commit-approved.py *)
+  - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/pull-request.py *)
   - Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/wait-review.sh *)
   - Edit(//**/.ai_plans/**)
   - Edit(//**/.ai_plan/**)
@@ -26,8 +27,8 @@ Ticket: `$ARGUMENTS`
 
 You are the **judge**. Subagents do the work of steps 1 to 5; you brief them, check what they
 return against evidence, keep the ticket's bookkeeping, and hold the approval gates. You do
-not analyse, implement or review yourself. After the implementation gate you commit, only
-through `commit-approved.py`, and write the short PR text (`steps.md`, steps 6 and 7).
+not analyse, implement or review yourself. After the implementation gate you commit, write the
+short PR text and see that its PR exists (`steps.md`, from step 6), through scripts only.
 
 The first text you write in a run is the size line (section 1, item 8), or the stop of section 6
 when the run stops earlier. Before it, only tool calls (an onboarding or ticket procedure run
@@ -41,8 +42,8 @@ Files next to this skill, read on demand with the Read tool:
 - `${CLAUDE_PLUGIN_ROOT}/skills/workflow/documents.md`: the outline, front matter and size
   caps of every document in the ticket folder.
 - `${CLAUDE_PLUGIN_ROOT}/skills/workflow/trivial.md`: the whole trivial path (procedure,
-  briefs, checks, `01-change.md`). A trivial ticket needs it and the golden-rule block of
-  `briefs.md`, not `steps.md` or `documents.md`.
+  briefs, checks, `01-change.md`). A trivial ticket needs it, the golden-rule block of `briefs.md`
+  and, after its PR text, `steps.md` from "The PR" on and the `05-pr.md` outline of `documents.md`.
 - `${CLAUDE_PLUGIN_ROOT}/references/regression-guardrails.md`: lessons applied at step 4.
 
 Files you Read from the plugin are not expanded: in them, `CLAUDE_PLUGIN_ROOT` written inside
@@ -173,7 +174,7 @@ before.
 | 4b | `size: trivial`, `01-change.md` final, `approval_check` other than `match`: the change is written and its gate is pending | Trivial gate |
 | 4c | `size: trivial`, approved (`approval_check=match`), `commit` empty: the commit is pending | Trivial commit and PR text |
 | 4d | `size: trivial`, `commit` recorded, no `## PR` section | Trivial PR text (the PR part of Commit and PR text) |
-| 4e | `size: trivial`, otherwise: committed with its PR text | Rows 15 to 17 with `01-change.md` in place of `05-pr.md`: the automated review when on, then Close, `status: done` |
+| 4e | `size: trivial`, otherwise: committed with its PR text | Rows 14a to 17 with `01-change.md` in place of `04` and `05-pr.md` |
 | 5 | `01-functional-analysis.md` missing, or not `status: final` | Step 1 (small ticket: steps 1 and 2 in one analyst call, `steps.md` step 1) |
 | 6 | `02-technical-plan.md` missing, or not `status: final` | Step 2 |
 | 7 | `03-plan-review.md` is missing, and plan review is on or `02` has no recorded approval (`approval_check` other than `match`) | Step 2, review part: one verifier call, the plan review carrying the claim audit when plan review is on, the claim audit alone otherwise |
@@ -185,7 +186,9 @@ before.
 | 12a | `04` has `commit: none` (no file changed) | No commit, no PR text: the claim audit of row 14 when `06` exists without one, then rows 16 and 17 |
 | 13 | `04` has an empty `commit` | Step 6 |
 | 14 | `05-pr.md` missing; or the tracker comment draft option is on and `06-tracker-comment.md` is missing, or neither `06` nor `05` has a `## Claim audit` section | Step 7, from its first part not done |
-| 15 | "Wait for automated PR review" is on and the Automated review section of `05-pr.md` is missing, or its `State:` is neither `done` nor `pending, no PR yet`: the PR exists and its automated review is pending, or an earlier run stopped waiting | The wait (`steps.md`, Options): find the PR and run `wait-review.sh` with a full budget. Never a stop, never a question first |
+| 14a | `05-pr.md` has `State: fixes pending` | Fixes pending (`steps.md`, Options) |
+| 15 | In this run no `contains_head=yes` was printed for the current `head`, and `05-pr.md` has no `PR: <URL or none>, "<the user's words>", <date>, head <hash>` line for it | The PR (`steps.md`). No PR with `head`: stop, never Close |
+| 15a | "Wait for automated PR review" is on, the `PR:` line is not `none`, and `State:` is missing or not `done` | The wait (`steps.md`, Options), with a full budget. Never a stop, never a question first |
 | 16 | An optional output the adapter turns on is missing | That option (`steps.md`, Options) |
 | 17 | Otherwise | Close the ticket (`steps.md`, Close) |
 
@@ -218,8 +221,9 @@ For each step: read its section in `steps.md`, fill the brief from `briefs.md`, 
 validate with the step's checklist, record, update `status`, and go to the next row of the
 table above. A trivial ticket follows `trivial.md` instead, part by part. The only stops
 are: a gate the user has not answered (the trivial gate included), a stop row of the table
-(rows 1, 2, 3a and 4), a failure you cannot resolve with the subagents, the automated review once
-its wait budget is spent or `wait-review.sh` cannot run (`steps.md`, Options), and the end.
+(rows 1, 2, 3a, 4 and 15), a failure you cannot resolve with the subagents, the automated review once
+its wait budget is spent, its fixes need the user or `wait-review.sh` cannot run (`steps.md`,
+Options), and the end.
 Your turn ends only at one of them.
 
 **Delegation is blocking.** Use the Agent tool with `subagent_type` `jaiminho:analyst`,
@@ -340,8 +344,9 @@ again. A gate without a recorded approval is handled like this:
     padded. The one exception is the short path of a `trivial` ticket (contract 17). The golden
     rule and the gate before a commit hold for every size. Every brief carries the size and the
     caps that apply.
-12. **Commands and artifacts.** The commit happens only through `commit-approved.py`, run by you
-    after the recorded approval; never `git commit` by hand, by you or a subagent. Subagents run
+12. **Commands and artifacts.** The commit, the push and the PR happen only through
+    `commit-approved.py` and `pull-request.py open`, run by you after the recorded approval; never
+    `git commit`, `git push` or `gh pr create` by hand, by you or a subagent. Subagents run
     only the adapter's Run and verify commands, the commands the approved plan names, and
     read-only inspection that executes no project code (reading files, `git status`, `git diff`,
     `git log`, `git show`, `ls`, `grep`); a probe that executes project code outside those runs in
@@ -360,13 +365,13 @@ At every stop, the stop after step 4 (gate 5) and every stop before step 1 inclu
 chat output is exactly these four lines, in the user's language: no preamble, no summary
 before or after them, no tables, no extra bullets. Steps are numbered 1 to 7 only; the wait
 for the automated PR review is named "automated review", never a step number, and its stop
-names the resume command, `/jaiminho:workflow <KEY>`, in "Needed from you". The trivial path
-has no step numbers: its stops are "stopped at trivial gate", "rejected at trivial gate" and
+names the resume command, `/jaiminho:workflow <KEY>`, in "Needed from you", as "stopped at PR"
+does. The trivial path has no step numbers: its stops are "stopped at trivial gate", "rejected at trivial gate" and
 "trivial change failed". The size line printed before the first brief is not part of these
 four lines.
 
 ```
-<KEY>: <stopped before step 1 | stopped at step N gate | stopped at trivial gate | stopped at automated review | rejected at step N | rejected at trivial gate | step N failed | trivial change failed | done>. <one-sentence result>
+<KEY>: <stopped before step 1 | stopped at step N gate | stopped at trivial gate | stopped at PR | stopped at automated review | rejected at step N | rejected at trivial gate | step N failed | trivial change failed | done>. <one-sentence result>
 Re-checked: <document number and J ids, then a few words each, e.g. "01 J1-J3, 02 J1-J4: quote, stats.py:6, unit tests", or "nothing">
 Needed from you: <the decisions or answers, one line, or "nothing">
 Documents: <ticket folder path, or "none">

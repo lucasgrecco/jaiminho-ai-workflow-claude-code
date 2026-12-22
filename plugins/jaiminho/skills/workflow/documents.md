@@ -10,6 +10,7 @@
   04-implementation-report.md  step 4, approval of step 5 and commit of step 6 at the top
   05-pr.md                     step 7, the short PR text
   06-tracker-comment.md        optional, a draft the developer pastes; the workflow never posts it
+  approved.md                  during a review fix, a copy of the approved 04 or 01-change.md
   evidence/                    raw output cited by the documents
 ```
 
@@ -259,9 +260,10 @@ Ticket: <URL>                 (or the key, when there is no tracker)
 
 For QA: <action>              only when someone must act
 
-## Automated review          option "Wait for automated PR review" (steps.md, Options)
-State: <done | pending, no PR yet | pending, review not posted | failed>, <YYYY-MM-DD>
-PR: <URL>. Reviewer: <login>. Since: <time>. Waited: <minutes> min in <calls> calls.
+## Automated review          steps.md, The PR and Options
+PR: <URL>                    or PR: <URL or none>, "<the user's words>", <date>, head <hash>
+State: <done | done, "<the user's words>" | fixes pending | pending, review not posted | failed>, <date>
+Reviewer: <login>. Since: <time>. Waited: <minutes> min in <calls> calls.
 Last observed: <the last observed line of wait-review.sh>      (pending or failed)
 | # | Comment (URL) | Verdict: accepted or declined | Reason | Follow-up commit |
 ```
@@ -281,10 +283,10 @@ Ticket: https://example.atlassian.net/browse/ABC-123
 Left out on purpose: why it was done, how it was tested, evidence, alternatives, unchanged
 behaviour. They are in 01, 02 and 04.
 
-The Automated review section is written after the PR exists; its `State:` line is what the
-workflow resumes from (SKILL.md section 2): anything but `done` with the option on resumes at
-the wait. An older `05` may call it `PR review`, and may hold the longer outline with a claim
-audit: leave it as it is.
+The workflow resumes from the `PR:` and `State:` lines (SKILL.md section 2, rows 14a to 15a), the
+same in `01-change.md`. `State: pending, no PR yet`, from an earlier version, is a PR still to find.
+An older `05` may call it `PR review`, and may hold the longer outline with a claim audit: leave it
+as it is.
 
 ## 06-tracker-comment.md
 

@@ -15,9 +15,10 @@ table columns, required rows, allowed Source and Status values, consistency betw
 Source, Status and Checked, date formats, dated bullets, and a heuristic scan that
 fails on anything that looks like a secret. Workflow options: the yes/no rows must say yes or
 no; the optional row 'Max wait for automated PR review' holds whole minutes (1 to 1440) and,
-when absent, means the default of 30 minutes; the optional row 'Trivial path' says yes or no
-(absent: yes); the optional row 'Largest size without asking' says trivial, small or standard
-(absent: trivial). A secret finding names the line and the kind of secret, never the value.
+when absent, means the default of 10 minutes; the optional rows 'Trivial path' (absent: yes) and
+'Push and open the PR' (absent: no) say yes or no; the optional row 'Largest size without asking'
+says trivial, small or standard (absent: trivial). A secret finding names the line and the kind
+of secret, never the value.
 
 Tools rows: a proven row names exactly one provider (one MCP server prefix or one CLI)
 and its Checked date; a detected row may list several, separated by ';'. Provider
@@ -73,12 +74,12 @@ YES_NO_OPTIONS = ("Worktree per ticket", "Plan review by an independent agent (s
 # Optional Workflow options row: whole minutes the workflow waits for the automated reviewer.
 # Absent means MAX_WAIT_DEFAULT; it is never a required row, so older adapters stay clean.
 MAX_WAIT_OPTION = "Max wait for automated PR review"
-MAX_WAIT_DEFAULT = 30
+MAX_WAIT_DEFAULT = 10
 MAX_WAIT_RE = re.compile(r"^(\d{1,4})(?: ?(?:min|minutes))?$")
 
-# Optional Workflow options rows that bound the ticket size the workflow sets. Absent means the
-# default; never required rows, so older adapters stay clean.
-TRIVIAL_PATH_OPTION = "Trivial path"            # yes | no, default yes
+# Other optional Workflow options rows. Absent means the default; never required rows, so older
+# adapters stay clean.
+OPTIONAL_YES_NO = {"Trivial path": "yes", "Push and open the PR": "no"}  # row -> its default
 LARGEST_SIZE_OPTION = "Largest size without asking"  # trivial | small | standard, default trivial
 SIZE_CLASSES = ("trivial", "small", "standard")
 
@@ -561,8 +562,8 @@ class Linter:
                     v = row["Value"]
                     if k in YES_NO_OPTIONS and v not in ("yes", "no"):
                         self.err(ln, "Workflow options: '%s' must be yes or no" % k)
-                    if k == TRIVIAL_PATH_OPTION and v not in ("yes", "no"):
-                        self.err(ln, "Workflow options: '%s' must be yes or no (absent means yes)" % k)
+                    if k in OPTIONAL_YES_NO and v not in ("yes", "no"):
+                        self.err(ln, "Workflow options: '%s' must be yes or no (absent means %s)" % (k, OPTIONAL_YES_NO[k]))
                     if k == LARGEST_SIZE_OPTION and v not in SIZE_CLASSES:
                         self.err(ln, "Workflow options: '%s' must be one of %s (absent means trivial)"
                                  % (k, " | ".join(SIZE_CLASSES)))

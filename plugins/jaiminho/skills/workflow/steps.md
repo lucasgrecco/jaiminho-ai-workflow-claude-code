@@ -222,8 +222,8 @@ one new Agent call ("Implementer, fix round").
 **Record**: `Judge verification` in `04` updated with the re-checks after the review, front
 matter `status: final`, `approval: pending`, `branch`, `base`, `head` (HEAD now), `files` (the
 `diff_file=` names of `doc-check size <ticket file> --diff --repo <work directory> --ignore
-"<untracked>"`, comma separated, not `git status` ones). No file changed: `files` empty and
-`commit: none`, which a later change empties.
+"<untracked>"`, comma separated, not `git status` ones). No file changed: `files` empty and, only
+when `commit` is empty, `commit: none`, which a later change empties.
 
 **Next**: step 5.
 
@@ -236,17 +236,20 @@ Before asking, re-run yourself: the test command, `git diff <base> -- <files>` (
 diff, not only `--stat`), and one or two AC checks. Add each as a `J<n>` row of Judge
 verification and cite them in the Approval section of `04`, then `doc-check claims` on `04`.
 
-Attended: show what was delivered, the open findings, and deviations; ask. Record as in
-step 3, in `04`, and on approve also `tree_sha256`: what `doc-check tree <repository> --
-<files>` prints for the working tree the user just approved.
+Attended: show what was delivered, the open findings, and deviations; with "Push and open the PR"
+on, say that approving also pushes the branch and opens the PR; ask. Record as in step 3, in
+`04`, and on approve also `tree_sha256`: what `doc-check tree <repository> -- <files>` prints for the
+working tree the user just approved.
 
-- `approved`: status `commit`, go to step 6. With `commit: none`: no `tree_sha256`, step 6 or
-  step 7; run the options that apply, then Close.
+- `approved`: status `commit`, go to step 6. `files` empty: no `tree_sha256`. `commit: none`: no
+  step 6 or 7; run the options that apply, then Close.
 - `changes-requested`: fix round with the user's requests verbatim, then a verifier round on the
   changed parts, each a new Agent call. After you validate them, record as in step 4 and empty
   `approved_on`, `approval_sha256` and `tree_sha256` (the earlier words stay), then this gate
   again.
-- `rejected`: `ticket_sha256` and ticket status `rejected` as in step 3; stop and report.
+- `rejected`: on a review fix (`commit` recorded, `State: fixes pending`) never write it: Fixes
+  pending, part 3 (Options). Otherwise `ticket_sha256` and ticket status `rejected` as in step 3;
+  stop and report.
 
 Unattended: record the pending items, keep `approval: pending`, status
 `implementation-approval`, and stop.
@@ -256,7 +259,7 @@ Unattended: record the pending items, keep `approval: pending`, status
 `python3 ${CLAUDE_PLUGIN_ROOT}/bin/commit-approved.py <04> --repo <repository or worktree>
 --message "<message>"`. No brief and no subagent. The message follows the adapter's "Commit
 message convention", in English: one subject line, and a body only when that convention
-requires one.
+requires one. A review fix adds `--follow-up`; Fixes pending (Options) answers its refusals first.
 
 The script refuses unless the approval, the branch and `tree_sha256` still match, commits
 exactly `files`, checks that the commit holds the approved content, and writes `commit`, `head`
@@ -273,8 +276,6 @@ and the Commit section of `04`. Its output is the check: re-run nothing.
 --porcelain -- <the plan's files>` shows them modified, fill both keys (steps 4 and 5) at a new
 step 5 gate, then commit as above; otherwise they are already committed: record the current
 `git rev-parse HEAD` as `commit` and `head`.
-
-Pushing and opening the PR are the user's actions unless the user asks for them in this session.
 
 ## Step 7: PR text (judge)
 
@@ -300,31 +301,40 @@ Pushing and opening the PR are the user's actions unless the user asks for them 
 
 **Record**: `05-pr.md`, and `06` when the option is on. Status `pr`.
 
-**Next**: options, then close.
+**Next**: the PR, the options, then Close.
+
+## The PR (resume row 15)
+
+`python3 ${CLAUDE_PLUGIN_ROOT}/bin/pull-request.py <find | open> <04 or 01-change.md> --repo
+<repository or worktree>`, GitHub only. "Push and open the PR" `yes`: `open`, with `--base <the
+adapter's PR target>` and `timeout: 600000`; it pushes `head` and opens the PR with the text of step
+7, or reuses the open one. Otherwise `find`. When the user asks you to push and open the PR, write
+`Push and open the PR: yes` in the ticket's Overrides and run `open`.
+
+- `contains_head=yes`: write `PR: <URL>` in the Automated review section of `05-pr.md` (on the
+  trivial path, of `01-change.md`) and go on.
+- Anything else: keep `status: pr` and stop, `<KEY>: stopped at PR.`, with the script's reason or that no
+  PR holds `head`. "Needed from you": push and open the PR, then the resume command, or say that this
+  ticket has no PR.
+- The user's own words, never yours, settle what the script cannot, for this `head` only: write
+  `PR: <URL or none>, "<the user's words>", <date>, head <hash>` and go on. `none` has no wait.
 
 ## Options (adapter Workflow options, or ticket Overrides)
 
 - **Tracker comment draft (after step 7)**: part 3 of step 7. When the option is turned on
   after step 7 closed, run that part now. The draft is never posted; the chat says it is ready and
   where it is.
-- **Wait for automated PR review** (`yes`): applies only once the PR exists (the user opened
-  it, or asked you to). In chat this is "automated review", never a step number: the steps are
-  1 to 7. You write the Automated review section of `05-pr.md` (outline in `documents.md`;
-  on the trivial path, of `01-change.md`), in the claim form like your other sections.
-  - **Find the PR** with the PR tool the adapter names, for the ticket branch (for example
-    `gh pr list --head <branch> --state open --json number,url`, or
-    `glab mr list --source-branch <branch>`), or take the URL that section already records.
-    No PR yet: write `State: pending, no PR yet, <date>` in that section and go on to Close.
-  - **Wait, attended or unattended.** This is the one permitted wait (SKILL.md section 3):
-    with the option on and a PR open you wait for the reviewer, and you never stop to ask
-    the user before the budget is spent. The budget is the ticket's Overrides line
-    `Max wait for automated PR review: <minutes>`, else the adapter's Workflow options row
-    `Max wait for automated PR review`, else 30 minutes. Each wait is one foreground Bash call
+- **Wait for automated PR review** (`yes`): runs on the PR of the part above. In chat this is
+  "automated review", never a step number. You write its lines in the Automated review section, in
+  the claim form.
+  - **Wait, attended or unattended.** This is the one permitted wait (SKILL.md section 3). The
+    budget is the ticket's Overrides line `Max wait for automated PR review: <minutes>`, else the
+    adapter's Workflow options row of that name, else 10 minutes. Each wait is one foreground Bash call
     with `timeout: 600000` (never in the background, never with sleep or Monitor):
     `bash ${CLAUDE_PLUGIN_ROOT}/bin/wait-review.sh <PR number or URL> --max-minutes <m>`,
     adding `--reviewer <login>` when the bot is not CodeRabbit (`coderabbitai[bot]`, the
-    default). `m` is 9 while at least 9 minutes of the budget remain, then the rest: 30
-    minutes is 9, 9, 9 and 3. Repeat the call until it exits 0 or the budget is spent.
+    default). `m` is 9 while at least 9 minutes of the budget remain, then the rest.
+    Repeat the call until it exits 0 or the budget is spent.
   - **Exit codes.** 0: the review is posted; the output lists the review state, the counts and
     the URLs. 3: this call's time ran out with the review still pending; call again while
     budget remains. 2, 4 or 5 (usage, no `gh`/`glab`, the PR cannot be read): write
@@ -333,21 +343,33 @@ Pushing and opening the PR are the user's actions unless the user asks for them 
   - **Review posted (exit 0).** Read the review comments with the PR tool the adapter names
     (for example `gh api` on the PR's reviews, review comments and issue comments; the URLs
     the script printed). Record each comment, and a verdict on it (accepted or declined, with
-    the reason), in the Automated review section, with `State: done, <date>`. Fixes go
-    through the user first, then "Implementer, fix round" and a verifier round, then the step 5
-    gate again on `04` (new `approval_sha256`, `files` and `tree_sha256`), then
-    `commit-approved.py` with `--follow-up`; record the hash it prints in the section. On the
-    trivial path the implementer's revision, your re-checks and the trivial gate replace them.
-    Then Close.
+    the reason), in the Automated review section, with `State: fixes pending, <date>`, or
+    `State: done, <date>` when none is accepted.
+  - **Fixes pending (resume row 14a).** While an accepted row lacks its follow-up commit:
+    1. The Commit section of the document has a hash after the first that no row holds: write it,
+       never `head`, in the rows it fixed.
+    2. Else run step 6 with `--follow-up`, which commits the approved fix or records one already
+       committed, then 1. A refusal that quotes a commit message: again, with exactly that message.
+    3. It refuses with nothing to commit, no files, files changed or another branch: ask the user.
+       - Yes: after `git switch <branch>`, if it was the branch, 2 again. Still refused: copy the
+         document to `approved.md` beside it, "Implementer, fix round", a verifier round, the record of
+         step 4, the step 5 gate, 2.
+       - Rejected at that gate: put `approved.md` back over the document (`approval_check=match`
+         again), then as No.
+       - No: "Implementer, trivial restore" (`trivial.md`, Escalation) undoes a fix already made, then
+         the row becomes declined, with the user's words.
+
+    On the trivial path, Change, Gate and Commit of `trivial.md` replace those steps. Then
+    `State: done, <date>` and the PR part for the new `head`, with no second wait.
   - **Budget spent.** Write `State: pending, review not posted, <date>`, the minutes waited
     and the script's `last observed` line in the section; keep the ticket at `status: pr`; and
     stop with the template of SKILL.md section 6: `<KEY>: stopped at automated review.` with
     the minutes waited, and "Needed from you" naming the exact resume command,
     `/jaiminho:workflow <KEY>`, to run once the reviewer has posted (a later run waits again
-    with a full budget).
+    with a full budget), or to say that no review will come: then write
+    `State: done, "<the user's words>", <date>`.
 
 ## Close
 
-Status `done`. Layout `board`: move the ticket folder to `DONE/`. Report the documents and the
-commit hash, if any, in the template of SKILL.md section 6, which also covers a tracker comment
-draft.
+Only when row 17 is reached. Status `done`. Layout `board`: move the ticket folder to `DONE/`.
+Report the documents, the commit hash and the PR, if any, in the template of SKILL.md section 6.

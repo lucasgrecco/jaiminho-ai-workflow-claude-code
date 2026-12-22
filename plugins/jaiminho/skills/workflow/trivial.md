@@ -62,7 +62,7 @@ Task:
    `python3 {{doc-check path}} size {{ticket file}} --diff --repo {{work dir}}
    --expect {{expected files}} --ignore "{{untracked}}"`.
 4. Write {{ticket folder}}/01-change.md: the front matter, title, Change and Evidence sections of
-   the outline below (the judge adds the rest); `files` is every `diff_file` step 3 printed. Run
+   the outline below (the judge adds the rest, and a revision keeps it); `files` is every `diff_file` step 3 printed. Run
    `python3 {{doc-check path}} claims` on it and `python3 {{doc-check path}} folder {{ticket
    folder}} --size trivial`: fix every flag, and leave 80 words of the cap for the judge's sections.
 Stop when the target or its current value is not what the ticket says, the check cannot run or
@@ -94,7 +94,8 @@ content you verified and the user approves). Ticket `status: implementation-appr
 
 ## Gate (resume row 4b)
 
-As SKILL.md section 4, on `01-change.md`: say what changes (files, before, after) with `[J1, J2]`.
+As SKILL.md section 4, on `01-change.md`: say what changes (files, before, after) with `[J1, J2]`
+and, with "Push and open the PR" on, that approving also pushes the branch and opens the PR.
 
 - Attended: ask in at most six lines; options approve, request changes, reject. Record
   `approval`, `approved_on`, the user's words verbatim, and `approval_sha256` (`body_sha256` of
@@ -103,7 +104,8 @@ As SKILL.md section 4, on `01-change.md`: say what changes (files, before, after
   stop: `<KEY>: stopped at trivial gate.`
 - `changes-requested`: the Change part again with the user's requests; `approval: pending`, with
   `approved_on`, `approval_sha256` and `tree_sha256` empty; then this gate again.
-- `rejected`: `ticket_sha256` (the ticket file's `body_sha256`), ticket `status: rejected`; stop.
+- `rejected`, on a review fix (`State: fixes pending`): `steps.md`, Fixes pending, part 3. Otherwise
+  `ticket_sha256` (the ticket file's `body_sha256`), ticket `status: rejected`; stop.
   The change stays uncommitted; "Needed from you" names `git restore -- <files>` to discard it.
   You never revert code yourself.
 
@@ -113,6 +115,7 @@ You do both, in the turn of the approval, with no brief and no subagent.
 
 1. **Commit**: `python3 ${CLAUDE_PLUGIN_ROOT}/bin/commit-approved.py <01-change.md> --repo <work
    dir> --message "<one subject line, the adapter's Commit message convention, in English>"`.
+   `--follow-up` when `commit` is recorded; `steps.md`, Fixes pending, answers its refusals first.
    Exit 0: the commit is recorded; re-run nothing. A reason that says to run the gate again (exit 3
    or 4): say why, correct what it names, set `approval: pending` with `approved_on` and
    `approval_sha256` empty, then the re-checks, Record and the gate again. Any other reason: stop,
@@ -124,14 +127,13 @@ You do both, in the turn of the approval, with no brief and no subagent.
 3. **Check**: `doc-check pr <01-change.md> --size trivial --repo <work dir>` prints `pr=ok`, and
    each bullet matches the diff of J1. Fix the wrong sentence; no second round.
 
-Row 4d (commit recorded, no PR section): parts 2 and 3 only. Ticket `status: pr`. Pushing and
-opening the PR are the user's actions unless the user asks for them in this session.
+Row 4d (commit recorded, no PR section): parts 2 and 3 only. Ticket `status: pr`.
 
 ## After the PR text (resume row 4e)
 
-With "Wait for automated PR review" on, it runs as `steps.md` (Options) says, its
-`## Automated review` section written in `01-change.md`. Then Close: ticket `status: done`, layout
-`board` moves the folder to `DONE/`, and the stop names `01-change.md` and the commit hash.
+`steps.md`, "The PR", then "Wait for automated PR review" (Options) when it is on, both written in the
+`## Automated review` section of `01-change.md`. Then Close; the stop names `01-change.md` and the
+commit hash.
 
 ## Escalation (to small, one way)
 

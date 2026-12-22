@@ -293,8 +293,8 @@ and leave the file for the user; never delete or revert anything in the project.
 Collect what passes 1 and 2 could not settle: the pack's "Questions that cannot be detected", then
 these Workflow options, each with a default derived from the repository (a row of an older
 adapter that is not in this list, such as `Max tickets in parallel`, is dropped in refresh mode,
-with a changelog note; the optional rows `Trivial path` and `Largest size without asking` are
-not in this list and are never dropped):
+with a changelog note; the optional rows `Push and open the PR`, `Trivial path` and `Largest size
+without asking` are not in this list and are never dropped):
 
 | Option | Default |
 |---|---|
@@ -303,14 +303,15 @@ not in this list and are never dropped):
 | Plan review by an independent agent (step 2) | yes |
 | Tracker comment draft (after step 7) | no |
 | Wait for automated PR review | yes when a review bot is configured (`.coderabbit.yml`, a review workflow), else no |
-| Max wait for automated PR review | 30 (whole minutes the workflow waits for the review bot once the PR is open) |
+| Max wait for automated PR review | 10 (whole minutes the workflow waits for the review bot once the PR is open) |
 
 "Tracker comment draft" `yes` means the workflow writes `06-tracker-comment.md`, a draft the user
 pastes into the tracker; the workflow never posts it and never writes to a tracker. Say so when
 you ask the question.
 
-Never ask about, and never write, the optional rows `Trivial path` (default `yes`) and `Largest
-size without asking` (default `trivial`): absent, they mean their defaults, and a new adapter
+Never ask about, and never write, the optional rows `Push and open the PR` (default `no`), `Trivial
+path` (default `yes`) and `Largest size without asking` (default `trivial`): absent, they mean
+their defaults, and a new adapter
 leaves them out. In refresh mode, copy them unchanged when they exist (a `user` row, like every
 `user` row, character for character).
 
