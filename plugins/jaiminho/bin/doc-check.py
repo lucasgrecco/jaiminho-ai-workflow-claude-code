@@ -974,6 +974,17 @@ def cmd_size(args):
     return 0
 
 
+def pr_text(path):
+    """(title, description) of the PR text: 05-pr.md, or the PR section of 01-change.md."""
+    body = strip_comments(split_front_matter(read(path))[1])
+    if os.path.basename(path) == TRIVIAL_DOC:
+        lines = section_text(body, PR_SECTION).strip().split('\n')
+        m = re.match(r'^Title:\s*(.*)$', lines[0])
+        return (m.group(1).strip(), '\n'.join(lines[1:])) if m else ('', '\n'.join(lines))
+    return (section_text(body, re.compile(r'^## +Title\s*$', re.I)).strip(),
+            section_text(body, re.compile(r'^## +Description\s*$', re.I)))
+
+
 def cmd_pr(args):
     opts = {'--size': None, '--repo': None, '--rev': 'HEAD'}
     rest, i = [], 0
@@ -993,17 +1004,10 @@ def cmd_pr(args):
     if p.returncode != 0:
         usage('pr: cannot read commit %s in %s' % (opts['--rev'], opts['--repo']))
     changed = [x for x in p.stdout.decode('utf-8', 'replace').split('\0') if x]
-    _, body = split_front_matter(read(rest[0]))
-    body = strip_comments(body)
+    title, desc = pr_text(rest[0])
     flags = []
-    if os.path.basename(rest[0]) == TRIVIAL_DOC:
-        lines = section_text(body, PR_SECTION).strip().split('\n')
-        m = re.match(r'^Title:\s*(.*)$', lines[0])
-        title, desc = (m.group(1).strip(), '\n'.join(lines[1:])) if m else ('', '\n'.join(lines))
-    else:
-        title = section_text(body, re.compile(r'^## +Title\s*$', re.I)).strip()
-        desc = section_text(body, re.compile(r'^## +Description\s*$', re.I))
-        for line in body.split('\n'):
+    if os.path.basename(rest[0]) != TRIVIAL_DOC:
+        for line in strip_comments(split_front_matter(read(rest[0]))[1]).split('\n'):
             if line.startswith('## ') and not PR_DOC_SECTIONS.match(line):
                 flags.append(('pr_section', line.strip()))
     text = title + '\n' + desc

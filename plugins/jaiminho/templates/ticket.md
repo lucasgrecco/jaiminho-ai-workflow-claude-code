@@ -36,7 +36,8 @@ The workflow needs requirement text: tracker text, User comments, or a source of
 ## Overrides
 
 <!-- Optional. Workflow options that differ from the adapter for this ticket only, one per line as
-     "<option>: <value>", e.g. "Max wait for automated PR review: 60" (minutes), or
+     "<option>: <value>", e.g. "Max wait for automated PR review: 60" (minutes),
+     "Push and open the PR: yes", or
      "Size: trivial | small | standard" (wins over the workflow's own classification). -->
 
 ## User comments

@@ -22,7 +22,7 @@ out. On any failure once `git commit` ran, HEAD goes back to where it was with a
 stays staged; the files stay as a hook left them (a hook that switched the branch or rewrote history
 is only reported). When an earlier run committed and was interrupted before it wrote the document (the
 files equal HEAD, whose commit changes only listed files and has the same message), it records that
-commit; not with --follow-up.
+commit; with --follow-up only when its parent is the recorded `head`.
 
 Prints key=value lines: commit=<hash>, the --stat, result=committed. Exit 0 committed, 2 usage,
 3 refused (reason=...), 4 git or a hook failed or changed the content (nothing committed).
@@ -239,7 +239,8 @@ def main(argv):
     note = None
     if git(top, 'diff', '--cached', '--quiet').returncode == 0:
         head = before
-        why = NOTHING if follow_up else interrupted(top, files, head, message)
+        parent = git(top, 'rev-parse', head + '^').stdout.strip()
+        why = NOTHING if follow_up and parent != fm.get('head') else interrupted(top, files, head, message)
         if why:
             stop(3, why)
         note = 'an earlier run made this commit and did not record it'

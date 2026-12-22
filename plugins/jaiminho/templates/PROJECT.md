@@ -99,17 +99,19 @@ A "|" inside a cell is written "\|".
 | Plan review by an independent agent (step 2) | yes | assumed |
 | Tracker comment draft (after step 7) | no | assumed |
 | Wait for automated PR review | no | assumed |
-| Max wait for automated PR review | 30 | assumed |
+| Max wait for automated PR review | 10 | assumed |
 
 <!-- Tracker comment draft (after step 7): yes writes <ticket folder>/06-tracker-comment.md, a draft for you to
      paste into the tracker. The workflow never posts it and never writes to the tracker.
+     Optional row, no when absent: Push and open the PR: yes | no. yes: approving the implementation also
+     pushes the ticket branch and opens its pull request (GitHub, through gh), never forced.
      Two optional rows bound the size the workflow sets for a ticket; absent, they mean the default:
        Trivial path: yes | no (default yes). no: the workflow never takes the trivial path on its own.
        Largest size without asking: trivial | small | standard (default trivial). The lightest class the
          workflow may set by itself: small means trivial only when the user says so (the ticket's Overrides
          "Size: trivial", or one word in the chat); standard means every ticket is standard unless they do.
      Max wait for automated PR review: whole minutes the workflow waits, polling, for the automated reviewer
-     once the PR is open (1 to 1440). Without this row the budget is 30. A ticket's Overrides may say
+     once the PR is open (1 to 1440). Without this row the budget is 10. A ticket's Overrides may say
      "Max wait for automated PR review: <minutes>". -->
 
 ## Tools
