@@ -30,10 +30,9 @@ A typed `/jaiminho:workflow KEY` with no adapter or ticket file runs the onboard
 step inline first. Re-running it resumes from the first step whose document is missing, not final,
 or waiting for your answer. Figures from the pilot on small tickets: steps 1 to 3 take 6 to 9
 minutes and about 2 to 3 dollars; onboarding a Drupal multisite takes 5 to 8 minutes and 2 to 3
-dollars. A trivial ticket (one file, an exact new value; measured on a one-line CSS change) takes
-about 2 minutes and 0.8 to 1.2 dollars to its approval gate, and about 2 minutes and 1 dollar for
-the commit and PR text after you approve. Every subagent runs on Opus at xhigh effort; the session
-itself runs on your default model.
+dollars. A trivial ticket takes about 1.4 minutes and 0.9 to 1 dollar to its approval gate (one run
+on one file, one on three), and about 40 seconds and 0.5 dollars after you approve (one run). Subagents run on Opus at xhigh effort, medium
+on the trivial path; the session itself runs on your default model.
 
 ## Requirements
 
@@ -172,20 +171,20 @@ plans dir) and prints the real exit status that the adapter records. If you do n
 two profiles in a project, answer the onboarding profile question: its Tools rows become
 `not used` and the doctor skips that profile.
 
-The workflow sizes its documents, evidence and review rounds to the ticket: a small ticket (one or
-two files, no design, no data migration) has hard word and evidence budgets that the judge
-measures with `plugins/jaiminho/bin/doc-check.py`, but no step or approval gate is skipped; only a
-trivial ticket takes the short path (The workflow, Sizes), and it keeps its approval gate. An
-approval you give at a gate is recorded in the document's front matter with the sha256 of the
-approved text, and a later session resumes after that gate without asking again, as long as the
-text is unchanged. A changed document is asked again; a rejected one stays rejected until you edit
-it or the ticket. A ticket with no requirement text (no tracker text, no User comments) stops
-before step 1.
+The workflow sizes its documents, evidence and review rounds to the ticket: every size has word caps
+that count the whole document, measured with `plugins/jaiminho/bin/doc-check.py`, but no step or
+approval gate is skipped; only a trivial ticket takes the short path (The workflow, Sizes), and it
+keeps its approval gate. An approval you give at a gate is recorded in the document's front matter
+with the sha256 of the approved text, and a later session resumes after that gate without asking
+again, as long as the text is unchanged. A changed document is asked again; a rejected one stays
+rejected until you edit it or the ticket. A ticket with no requirement text (no tracker text, no User
+comments) stops before step 1.
 
 ## The workflow
 
-The session is a judge: it delegates every step to a subagent, re-runs the three strongest claims of
-each report itself, records what it checked, and never grades its own work. Subagents are
+The session is a judge: it delegates steps 1 to 5 to subagents, re-runs the three strongest claims of
+each report itself, and records what it checked. After your
+approval it commits through one script and writes the short PR text itself. Subagents are
 `jaiminho:analyst`, `jaiminho:implementer` and `jaiminho:verifier` (the verifier cannot edit). The
 ticket folder `<plans dir>/<KEY>/` holds one document per step; each carries front matter with
 `status`, and the gates carry `approval`, `approved_on` and `approval_sha256`.
@@ -197,33 +196,35 @@ ticket folder `<plans dir>/<KEY>/` holds one document per step; each carries fro
 | 3 Plan approval | you | `02` front matter | yes |
 | 4 Implementation with tests | implementer, then verifier | code on the ticket branch, `04-implementation-report.md`, `evidence/` | no |
 | 5 Implementation approval | you | `04` front matter | yes |
-| 6 Commit | implementer | one commit with exactly the plan's files; `commit` recorded in `04` | no |
-| 7 PR text | analyst, then verifier (claim audit) | `05-pr.md`, optional `06-tracker-comment.md` (a draft you paste, never posted) | no |
+| 6 Commit | judge, through `commit-approved.py` | one commit with exactly the plan's files; `commit` recorded in `04` | no |
+| 7 PR text | judge | `05-pr.md`: title, 1 to 3 bullets, ticket link (at most 40, 80 or 150 words by size); optional `06-tracker-comment.md` (a draft you paste, never posted) | no |
 
 Rules the skills enforce, from `docs/contract.md`:
 
 - **Golden rule, for every agent and the judge.** Each run starts by reading the golden-rule
   skill, and every subagent brief carries its text verbatim. Every factual statement in the
-  documents, the PR text, the tracker comment draft and the chat output cites a row of the
+  documents, the tracker comment draft and the chat output cites a row of the
   document's Evidence table (`[E<n>]`: what was run or read in this run), or is marked
   `Inferred:` in an "Inferred, not verified" section, or is a quote; a statement with neither is
   not written. `plugins/jaiminho/bin/doc-check.py claims` checks the form and flags phrases such
   as "known", "already", "separate ticket" and "not caused by" that carry no evidence; a verifier
   audits every finished document claim by claim, the judge's own sections included, inside the
-  reviews that already run. Nothing in the ticket is dropped silently.
+  reviews that already run. The PR text carries no references and is not audited: it states only
+  what the approved report or the diff shows, and `doc-check.py pr` checks its form. Nothing in the ticket is dropped silently.
 - **Scope.** Only the ticket's requirement; only the sites, environments and widths the adapter and
   the ticket name. A ticket with no requirement text stops before step 1.
 - **Gates are never passed by the model.** Attended sessions ask through the question tool.
   Unattended sessions (`claude -p`) record `approval: pending` and stop. An approval is bound to
   the sha256 of the text you approved; an edited document is asked again; a rejected one stays
   rejected until you edit it or the ticket.
-- **Proportion.** A small ticket (one or two files, no design, no data migration) has word and
-  evidence caps measured by `doc-check.py`; no step or gate is skipped for speed, except on the
-  trivial path (Sizes, below; contract 17), which keeps the golden rule and the gate before the
-  commit.
+- **Proportion.** Every size has word caps measured by `doc-check.py`, a section that does not apply
+  is left out, and a review has one verifier round, a second only after a blocking finding. No step
+  or gate is skipped for speed, except on the trivial path (Sizes, below; contract 17), which keeps
+  the golden rule and the gate before the commit.
 - **Commands.** Subagents run only the adapter's Run and verify commands or those the approved plan
   names, and leave the working tree clean except the plan's files. The commit happens only at
-  step 6, by the implementer, after your approval.
+  step 6, through `plugins/jaiminho/bin/commit-approved.py`, which refuses when the approval, the
+  branch or the approved content no longer match.
 - **Trackers are read-only.** The workflow reads issues and never posts, comments, transitions or
   edits anything in a tracker. The tracker comment is a draft you paste.
 - **Chat output** at every stop is four lines: where it stopped, what was re-checked (only checks
@@ -250,17 +251,24 @@ wait the workflow allows; it never waits on a subagent.
 
 ### Sizes
 
-Before the first brief the judge classifies the ticket from its text, the tracker issue and the
-adapter (`doc-check.py size` reports the facts: files named, design links, trigger words such as
-migration, schema or permission), records `size`, `size_reason` and `size_set_by` in the ticket
-file, and prints the class and the reason as its first chat line. An Overrides line
-`Size: trivial|small|standard` in the ticket wins.
+Before the first brief the judge takes a short read-only look at the code (at most 6 calls),
+estimates the diff and classifies the ticket by that diff and its risk, never by the length or the
+wording of the ticket. `doc-check.py size` lists what the text mentions as hints only. The class,
+its reason and who set it are recorded in the ticket file and printed as the first chat line:
+`<KEY>: size <class> (<judge | user>): <reason>. Expected: <n> files, ~<n> lines.` Overrule it with
+one word at any stop, or with an Overrides line `Size: trivial|small|standard` in the ticket; the
+judge never changes a class you set.
 
-| Size | When | Path |
-|---|---|---|
-| trivial | one file or one configuration value; the ticket states the exact target and new value (or asset); no logic, schema, dependency, access, security, data or content-model change; one check proves it | one implementer call makes the change and writes `01-change.md` (at most 150 words); the judge re-runs the check; one approval gate; after it, the commit and a PR text of at most 80 words in the same document. No analysis, plan or verifier. A second file, a value that differs from the ticket, a failed check or a diff over 20 lines escalates it to small, one way, keeping its evidence |
-| small | one or two files, no design, no data migration | the seven steps with word and evidence caps; steps 1 and 2 in one analyst call, then one verifier call |
-| standard | anything else, or unsure between small and standard | the seven steps, full outlines |
+| Size | When | Path | Word caps |
+|---|---|---|---|
+| trivial | a mechanical change (CSS, copy, a configuration value, redirects or metadata held in repository files) in any number of files, revertible and checkable, with no risk below; never through a deploy or update hook, or to database content | one implementer call at medium effort makes the change and writes `01-change.md`; the judge re-checks the diff and the one check; one approval gate; then the commit and the PR text, with no subagent | `01-change.md` 200, its table of changes left out |
+| small | contained logic, a choice between local fixes included; or a ticket with no repository change (a check, a package, a question) | the seven steps; steps 1 and 2 in one analyst call. With no file changed it closes after step 5, with no commit and no PR text | `01` 400, `02` 500, `03` 300, `04` 700 |
+| standard | only with a named risk: architecture, a data or schema migration, access or security, a new or upgraded dependency, or a choice that changes architecture, a contract other code depends on, or data | the seven steps | `01` 500, `02` 800, `03` 600, `04` 800 |
+
+In doubt the judge takes the lighter class, and the real diff escalates it: an unexpected change, a
+failed check, a target that is not what the ticket says or a risk moves trivial to small, keeping its
+evidence; a risk moves small to standard. A standard ticket whose risk is not confirmed goes down to
+small before the plan gate, unless the adapter's `Largest size without asking` forbids it.
 
 Two optional Workflow options rows of the adapter control it: `Trivial path` (`yes` by default;
 `no` turns the short path off) and `Largest size without asking` (`trivial` by default; `small` or

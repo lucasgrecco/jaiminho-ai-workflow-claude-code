@@ -1,60 +1,48 @@
 # The trivial path
 
-For a ticket whose `size` is `trivial` (SKILL.md section 1, item 8). It replaces steps 1 to 7
-for that ticket: one implementer call, one document (`01-change.md`), your own re-run of the
-single check, one approval gate, the commit and a short PR text. No functional analysis, plan,
-plan review, verifier call or separate claim audit runs: this is the one exception to "no step
-is skipped" (contract 17). Everything else holds unchanged: the golden rule, the claim form of
-`documents.md` (the golden-rule block below carries it), the Evidence table, the "Re-checked"
-line rule, the commands rule, read-only trackers, blocking delegation without `model` or
-`effort`, and the approval gate before the commit. `doc-check` is
+For a ticket whose `size` is `trivial` (SKILL.md section 1, item 8): one mechanical change, the
+same in any number of files. It replaces steps 1 to 7 (contract 17): one implementer call, one
+document (`01-change.md`), your two re-checks, one gate, the commit and a short PR text. No
+analysis, plan, verifier or claim audit runs. The golden rule, the claim form, read-only trackers,
+blocking delegation and the gate before the commit hold unchanged. `doc-check` is
 `python3 ${CLAUDE_PLUGIN_ROOT}/bin/doc-check.py`.
-
-## Criteria (all required)
-
-1. One file or one configuration value changes.
-2. The ticket states the exact target and the exact new value, or the exact asset.
-3. No logic, schema, dependency, access, security, data or content-model change.
-4. Reverting one commit undoes it.
-5. One check proves it: a proven Run and verify command, a screenshot at the adapter's widths
-   for a visual change, a rendered value, or a grep.
-
-`doc-check size` printing `trivial_blockers=none` is required, not sufficient: you read the
-ticket against the five criteria. Doubt means `small`. You judge the ticket text, not the code:
-the implementer's first task checks the target and its value, and a mismatch escalates.
 
 ## Change (resume row 4a)
 
 Before the brief, each command on its own:
 
-- Work directory and branch as step 4 of `steps.md` (Before the brief) says: the adapter's
-  Branch naming; Worktree per ticket `yes`: the adapter's proven worktree command, otherwise
-  `git worktree add -b <branch> ../<repo>--<KEY> <default branch>`; `no`: `git switch -c
-  <branch>` in ROOT, unless the current branch already is the ticket branch. Base: `git
-  rev-parse HEAD` there.
+- `git status --porcelain --untracked-files=no` in the work directory (ROOT, or the new worktree)
+  prints nothing, or only files that a `draft` or `final` `01-change.md` names in `files`: this
+  attempt left them. Anything else is the user's uncommitted work: stop, "trivial change failed", and
+  name the files, touching nothing.
+- The user's untracked files (`untracked:` of `01-change.md` on a resume, else `untracked=` of
+  `doc-check size <ticket file> --diff --repo <work dir>`) are never edited, put in `files` or
+  committed. A change that needs one is the same stop.
+- Branch, named as the adapter's Branch naming says. Worktree per ticket `yes`: the adapter's
+  proven worktree command, otherwise `git worktree add -b <branch> ../<repo>--<KEY> <default
+  branch>`. `no`: `git switch -c <branch>` in ROOT, unless the current branch already is the ticket
+  branch. Base: `git rev-parse HEAD` there.
 - Read only the section "Golden-rule block" of `${CLAUDE_PLUGIN_ROOT}/skills/workflow/briefs.md`
-  (from its heading to the next `## `, with the Read tool's offset and limit), not the whole
-  file, and paste that block, filled, first in each brief below.
+  (from its heading to the next `## `, with offset and limit). It goes first in the brief, filled.
 
-**Brief "Implementer, trivial"**: one Agent call, `subagent_type: jaiminho:implementer`,
-`run_in_background: false`. A revision after `changes-requested` is the same brief with the
-user's requests verbatim, in a new call.
+**Brief "Implementer, trivial"**: one Agent call with `subagent_type: jaiminho:implementer`,
+`run_in_background: false` and `effort: medium` (the only brief that passes `effort`). The expected
+files, the values and the check come from your look at step zero; after a trivial Override, or on a
+resume, take the same look now. A revision after `changes-requested` is the same brief, in a new call.
 
 ```
 {{golden-rule block}}
 
-Ticket: {{KEY}}, {{title}}
-Ticket folder: {{absolute path}}
+Ticket: {{KEY}}, {{title}}. Size: trivial ({{reason}}).
+Ticket folder: {{absolute path}}. Date: {{YYYY-MM-DD}}. Language of the documents: {{adapter option}}
 Work in: {{repository or worktree path}}, branch {{branch}}, base {{base hash}}
-Date: {{YYYY-MM-DD}}. Language of the documents: {{adapter option}}. Environment: {{local, or the one the user named}}
-Ticket size: trivial ({{reason}}). Trivial path: one change, one document, no analysis, plan or
-review. Proportion: nothing padded, evidence complete.
+Environment: {{local, or the one the user named}}
+Expected files: {{paths}}
+Untracked, the user's, not to be touched: {{the list, or none}}
+Values: {{before -> after, or the list, sheet or design value the ticket takes them from}}
+The one check: {{a proven command, a grep, a rendered value, or a screenshot at each width}}
+Run and verify: {{rows: purpose | command | status}}. Widths: {{value}}. Browser tool: {{provider, or none}}
 User requests, verbatim (a revision only): {{list or none}}
-
-Commands: only the Run and verify rows below, the git commands this task names, and read-only
-inspection (reading files, git status, git diff, git show, ls, grep). Any other probe runs in a
-copy outside the repository (mktemp -d). Do not commit or push. Trackers are read-only: never
-post, comment, transition or edit anything in a tracker.
 
 Ticket file, verbatim:
 <<<
@@ -64,176 +52,133 @@ Tracker issue, verbatim (or why it could not be read):
 <<<
 {{title, description, acceptance criteria}}
 >>>
-Run and verify: {{rows: purpose | command | status}}. Widths to measure: {{value}}. Browser
-tool: {{provider, or none}}.
 
 Task:
-1. Find the target the ticket names and its current value. The one check: {{the check: a proven
-   command, a grep, a rendered value, or a screenshot at each width}}.
-2. Stop before you edit anything when the change needs a second file, the target or its
-   current value is not what the ticket says, the check cannot run, or anything is uncertain.
-3. Before: run the check before you edit, on the base where it can read it, e.g.
-   `git show {{base}}:<file> | grep -n '<pattern>'` (row E1). Then change that one file only,
-   exactly to the value the ticket states.
-4. After: run the same check on the working tree (E2), then
-   `python3 {{doc-check path}} size {{ticket file}} --diff --repo {{work dir}}` (E3). A failed
-   check, `trivial_diff=over` (more than one file or more than 20 changed lines) or
-   `trivial_diff=empty` is a stop.
-5. On a stop: restore what you changed (`git restore -- <file>`; delete a file you created),
-   keep the evidence, and write section 2 as "Not made: <reason> [E<n>]".
-6. Write {{ticket folder}}/01-change.md with this outline and front matter, at most 150 words
-   outside the Evidence table (the judge measures it; status: draft, approval: pending):
-{{outline of 01-change.md below}}
-7. Run `python3 {{doc-check path}} claims {{ticket folder}}/01-change.md` and fix every flag.
-   `git status --porcelain` in the work directory shows only the one file (nothing on a stop).
-Report: the report block of your agent definition, with `Escalate: no` or
-`Escalate: <reason>` as its first line.
+1. Find the target in each expected file. Before you edit, run the check on the base (row E1),
+   e.g. `git grep -n '<pattern>' {{base}} -- <files>`.
+2. Make the change and nothing else. Another file that needs the same mechanical change is part of
+   it: change it too and name it in your report.
+3. Run the same check on the working tree (E2), then
+   `python3 {{doc-check path}} size {{ticket file}} --diff --repo {{work dir}}
+   --expect {{expected files}} --ignore "{{untracked}}"`.
+4. Write {{ticket folder}}/01-change.md: the front matter, title, Change and Evidence sections of
+   the outline below (the judge adds the rest); `files` is every `diff_file` step 3 printed. Run
+   `python3 {{doc-check path}} claims` on it and `python3 {{doc-check path}} folder {{ticket
+   folder}} --size trivial`: fix every flag, and leave 80 words of the cap for the judge's sections.
+Stop when the target or its current value is not what the ticket says, the check cannot run or
+fails, `trivial_diff=empty`, an unexpected file needs another kind of change, one of the untracked
+paths must change, or a risk shows (logic, a data or schema migration, a deploy or update hook,
+database content, access or security, a new or upgraded dependency, any open choice between fixes). Then restore what you changed
+(`git restore -- <file>`; delete a file you created) and write the Change section as "Not made:
+<reason> [E<n>]".
+`git status --porcelain` ends with only the changed files (none on a stop) and the untracked ones.
+Do not commit.
+Report, nothing else: `Escalate: no` or `Escalate: <reason>`; the files changed; the check, before
+and after; the last lines of the three doc-check commands; adapter facts learned, or none.
+Outline of 01-change.md: {{outline below}}
 ```
 
-**Re-check yourself** (each a `J<n>` row of the Judge verification table):
+**Re-check yourself** exactly two things, each a `J<n>` row of Judge verification:
 
-1. The report says `Escalate:` with a reason: go to Escalation.
-2. `git status --porcelain` in the work directory: exactly the one file. A second changed or
-   untracked file is an escalation.
-3. Re-run the after check (J1) and, when it reads the base (`git show <base>:<file>`), the
-   before check (J2), and run `git diff -- <file>` (J3): the removed and added lines are the
-   ticket's before and after values, nothing else. A failed check or another value is an
-   escalation.
-4. `doc-check size <ticket file> --diff --repo <work dir>` (J4): `trivial_diff=ok`, else
-   escalation.
-5. `doc-check claims` on `01-change.md` and `doc-check folder <ticket folder> --size trivial`:
-   an open flag or `over=yes` goes back to the implementer once, in a new call with the flag
-   lines; a second failure is recorded and you stop for the user (step N failed: "trivial
-   change failed").
+- J1, the diff: `doc-check size <ticket file> --diff --repo <work dir> --ignore "<untracked>"` for
+  the files, `git diff` for the lines (read a new file). They are the ticket's mechanical change,
+  and nothing else.
+- J2, the one check, re-run on the working tree.
 
-**Record**: the Judge verification section (J table, the `claims=` and `budget=` verdicts),
-then front matter `status: final`, `approval: pending`, `branch`, `base`, `head` (HEAD now),
-`files` (the one file) and `tree_sha256` (what `doc-check tree <work dir> -- <file>` prints:
-the tree you verified and the user is asked to approve). Ticket `status:
-implementation-approval`.
+`Escalate: <reason>`, or a J1 or J2 that fails: Escalation. An open `claims` flag or `budget=over`
+in the report goes back to the implementer once.
+
+**Record**: the J table; front matter `status: final`, `files` (the `diff_file=` names of J1, not
+`git status` ones), `tree_sha256` (`doc-check tree <work dir> -- <files>`: the
+content you verified and the user approves). Ticket `status: implementation-approval`.
 
 ## Gate (resume row 4b)
 
-As SKILL.md section 4, on `01-change.md`. The Approval section and the question are your text,
-in the claim form: what changes (file, before, after) with the `[J<n>]` that show it.
+As SKILL.md section 4, on `01-change.md`: say what changes (files, before, after) with `[J1, J2]`.
 
 - Attended: ask in at most six lines; options approve, request changes, reject. Record
-  `approval`, `approved_on`, the user's words verbatim, and `approval_sha256` (the
-  `body_sha256` that `doc-check doc` prints).
-- Unattended: write what is to be approved in the Approval section, keep `approval: pending`
-  with `approved_on` and `approval_sha256` empty, and stop: `<KEY>: stopped at trivial gate.`
-- `changes-requested`: Change again with the user's requests; empty `approved_on`,
-  `approval_sha256` and `tree_sha256`, `approval: pending`; then this gate again.
-- `rejected`: `ticket_sha256` (the ticket file's `body_sha256`), ticket `status: rejected`;
-  stop. The change stays uncommitted in the work directory; "Needed from you" names
-  `git restore -- <file>` to discard it. You never revert code yourself.
+  `approval`, `approved_on`, the user's words verbatim, and `approval_sha256` (`body_sha256` of
+  `doc-check doc`).
+- Unattended: write what is to be approved in the Approval section, keep `approval: pending`, and
+  stop: `<KEY>: stopped at trivial gate.`
+- `changes-requested`: the Change part again with the user's requests; `approval: pending`, with
+  `approved_on`, `approval_sha256` and `tree_sha256` empty; then this gate again.
+- `rejected`: `ticket_sha256` (the ticket file's `body_sha256`), ticket `status: rejected`; stop.
+  The change stays uncommitted; "Needed from you" names `git restore -- <files>` to discard it.
+  You never revert code yourself.
 
 ## Commit and PR text (resume rows 4c and 4d)
 
-Before the brief, `doc-check tree <work dir> -- <file>` must print the recorded
-`tree_sha256`. Anything else: `approval: pending`, empty `approved_on`, `approval_sha256` and
-`tree_sha256`, say why, and run the gate again.
+You do both, in the turn of the approval, with no brief and no subagent.
 
-**Brief "Implementer, trivial commit"** (one blocking call; row 4d, commit already recorded:
-the PR part only):
+1. **Commit**: `python3 ${CLAUDE_PLUGIN_ROOT}/bin/commit-approved.py <01-change.md> --repo <work
+   dir> --message "<one subject line, the adapter's Commit message convention, in English>"`.
+   Exit 0: the commit is recorded; re-run nothing. A reason that says to run the gate again (exit 3
+   or 4): say why, correct what it names, set `approval: pending` with `approved_on` and
+   `approval_sha256` empty, then the re-checks, Record and the gate again. Any other reason: stop,
+   "trivial change failed", with the script's reason. Never bypass a hook.
+2. **PR text**: a `## PR` section before `## Judge verification`: `Title: <title>` (the adapter's
+   PR convention), a blank line, 1 to 3 bullets of what changed, the ticket link, and "For QA:
+   <action>" only when someone must act. At most 40 words, URLs left out. No reason, test or
+   evidence.
+3. **Check**: `doc-check pr <01-change.md> --size trivial --repo <work dir>` prints `pr=ok`, and
+   each bullet matches the diff of J1. Fix the wrong sentence; no second round.
 
-```
-{{golden-rule block}}
-
-Repository: {{work dir}}, branch {{branch}}. The user approved {{ticket folder}}/01-change.md on {{date}}.
-Ticket size: trivial. Proportion: nothing padded. Commands: only git add of the listed file,
-git commit, git show, git status, and the edit of the PR section below. Do not push. Stage
-nothing else and nothing under the plans dir; never skip hooks. Trackers are read-only.
-
-1. Commit exactly this file: {{file}}. Message, verbatim:
-<<<
-{{message: the adapter's Commit message convention, in English, describing the approved change}}
->>>
-2. In 01-change.md, write the "## PR" section between "## 5. Evidence" and "## Judge
-   verification": a line "Title: <title>" (the adapter's PR convention) and a description in
-   English, at most 80 words in all, in the claim form, citing only rows already in its Evidence
-   table. Change nothing else in the document: the approved text is hashed.
-3. Run `python3 {{doc-check path}} claims {{ticket folder}}/01-change.md` and fix every flag in
-   the PR section. Report the hash, `git show --stat HEAD`, and anything a hook changed or
-   rejected, as the commands printed it.
-```
-
-**Re-check yourself** (J rows): `git show --stat HEAD` holds exactly the one file and nothing
-from the plans dir; `git log -1 --format=%B` is the message you sent; `doc-check tree <work
-dir> --rev HEAD -- <file>` prints the recorded `tree_sha256`; `git status --porcelain` is clean
-for the file; `doc-check doc 01-change.md` still prints `approval_check=match` (the PR and
-Commit sections are outside the hash); `doc-check claims` and `doc-check folder --size
-trivial` (`pr_over=no`) as in Change, the PR section included.
-
-**Record**: the Commit section (hash, message, `--stat`), front matter `commit` and `head`
-(the new hash), ticket `status: pr`. Pushing and opening the PR are the user's actions unless
-the user asks for them in this session.
+Row 4d (commit recorded, no PR section): parts 2 and 3 only. Ticket `status: pr`. Pushing and
+opening the PR are the user's actions unless the user asks for them in this session.
 
 ## After the PR text (resume row 4e)
 
-When the adapter or an Override turns on "Wait for automated PR review", it runs as `steps.md`
-(Options) says, with the `## Automated review` section written in `01-change.md` instead of
-`05-pr.md`; when it is off, `steps.md` is not needed. Then Close:
-ticket `status: done`, layout `board` moves the folder to `DONE/`, and the stop (SKILL.md
-section 6) names `01-change.md` and the commit hash.
+With "Wait for automated PR review" on, it runs as `steps.md` (Options) says, its
+`## Automated review` section written in `01-change.md`. Then Close: ticket `status: done`, layout
+`board` moves the folder to `DONE/`, and the stop names `01-change.md` and the commit hash.
 
-## Escalation (one-way)
+## Escalation (to small, one way)
 
-Escalate when the implementer reports `Escalate:`, a re-check above fails, the diff has a
-second file or more than 20 changed lines, the target or a value differs from the ticket, or
-you doubt the class; also when the user's Override moves the ticket off `trivial`.
+When the implementer reports `Escalate: <reason>`, J1 shows an unexpected file that is not the same
+mechanical change or another value than the ticket's, J2 fails, a risk appears, or the user moves
+the ticket off `trivial`:
 
-1. When `git status --porcelain` in the work directory shows anything the trivial attempt
-   changed, one blocking call "Implementer, trivial restore": the golden-rule block, the work
-   directory and the exact files to restore with `git restore --` (or delete, when created);
-   nothing else.
-2. Ticket front matter: `size: small`, `size_set_by: judge`, `size_reason: escalated from
-   trivial on <date>: <reason>`.
-3. `01-change.md` front matter: `status: escalated` and `ticket_sha256` (the ticket file's
-   `body_sha256` from `doc-check doc`). Its evidence is kept, not discarded.
-4. Print the size line again (`<KEY>: size small (judge): escalated from trivial: <reason>.`)
-   and continue at SKILL.md section 2, which now runs step 1. The step 1 brief carries, under
-   "Evidence from the trivial attempt", the escalation reason and the Evidence table of
-   `01-change.md` verbatim; the analyst re-runs or re-reads what 01 cites.
+1. When the work directory still shows the attempt's changes, one blocking call "Implementer,
+   trivial restore": the golden-rule block, the work directory and the exact files to
+   `git restore --` (or delete, when created); nothing else.
+2. A class the user set stays: `01-change.md` `status: failed` with `ticket_sha256` as below, and
+   stop, "trivial change failed", with the reason; "Needed from you" is the word `small` or an edited
+   ticket (resume row 3a). Otherwise, or once the user says it, go on.
+3. Ticket front matter: `size: small`, `size_set_by: judge` (`user` when the user named the class),
+   `size_reason: escalated from trivial on <date>: <reason>`. Then `01-change.md`: `status:
+   escalated` and `ticket_sha256` (the ticket file's `body_sha256`). Its evidence is kept.
+4. Print the size line again and continue at SKILL.md section 2, which runs step 1; its brief
+   carries the escalation reason and the Evidence table of `01-change.md`.
 
-The ticket is never trivial again (SKILL.md section 1, item 8) unless the user edits the
-ticket after the escalation and its Overrides say `Size: trivial`.
+The ticket is trivial again only when the user says so: one word, or `Size: trivial` in the Overrides
+of a ticket edited after the escalation.
 
 ## 01-change.md
 
 ```
 ---
-ticket: <KEY>
-document: change
 status: draft
-date: <YYYY-MM-DD>
 branch: <branch>
-base: <hash>
-head: <hash>
-files: <the one file>
+files: <every changed file, comma separated>
+untracked: <the user's, comma separated, or empty>
 approval: pending
 approved_on:
 approval_sha256:
 tree_sha256:
-ticket_sha256:
 commit:
 ---
 
 # <KEY>: Trivial change
 
-## Approval                 judge only: decision, the user's words verbatim, [J<n>] re-checked before asking
-## Commit                   judge only, after the commit: hash, message, git show --stat
-
-## 1. Requirement           the ticket's requirement, quoted verbatim, with its source
-## 2. Change                | File | Before | After | Evidence |  one row, file:line; or "Not made: <reason> [E<n>]"
-## 3. Check                 the one check: command, before result [E1], after result [E2], diff size [E3]
-## 4. Inferred, not verified  "Inferred:" entries with the test that would prove them, or "None."
-## 5. Evidence              | ID | Kind | Source | Result |
-## PR                       after the commit: "Title: ...", then at most 80 words
-## Judge verification       judge only: | ID | Kind | Source | Result | Verdict |, claims= and budget= verdicts
+## Approval                 judge: decision and date, the user's words verbatim, [J1, J2]
+## Commit                   written by commit-approved.py
+## Change                   | File | Before | After | Evidence |  or "Not made: <reason> [E<n>]"
+## Evidence                 | ID | Kind | Source | Result |  E1 the check before, E2 after
+## PR                       judge, after the commit
+## Judge verification       judge: | ID | Kind | Source | Result | Verdict |  J1 the diff, J2 the check
 ```
 
-At most 150 words outside the Evidence table and the judge-only sections; the PR section at
-most 80 (`doc-check folder --size trivial`). The body hash leaves out Approval, Commit, PR,
-Judge verification and Automated review, so recording the answer and writing the PR text after
-it do not change it.
+At most 200 words, the front matter and the Change and PR sections left out (`doc-check folder
+--size trivial`). An `## Inferred, not verified` section is added only when it has
+an entry. An older `01-change.md` with a longer outline resumes as it is.

@@ -8,33 +8,35 @@
   02-technical-plan.md         step 2, approval of step 3 at the top
   03-plan-review.md            step 2, the verifier's report: plan review (option) and claim audit
   04-implementation-report.md  step 4, approval of step 5 and commit of step 6 at the top
-  05-pr.md                     step 7, with the claim audit of 05 and 06
+  05-pr.md                     step 7, the short PR text
   06-tracker-comment.md        optional, a draft the developer pastes; the workflow never posts it
   evidence/                    raw output cited by the documents
 ```
 
-Front matter is flat `key: value` lines. The workflow resumes from it, so keep it exact:
-`status` is `draft` or `final`; `approval` is `pending`, `approved`,
-`changes-requested` or `rejected`; dates are `YYYY-MM-DD`; empty values stay as `key:`.
+Front matter is flat `key: value` lines. The workflow resumes from it, so keep it exact: `status`
+is `draft` or `final` (in `01-change.md` also `escalated` or `failed`); `approval` is `pending`,
+`approved`, `changes-requested` or `rejected`; dates are `YYYY-MM-DD`; empty values stay as `key:`.
 An approval is recorded when `approval: approved`, `approved_on` holds the date, the Approval
-section holds the user's words verbatim, and `approval_sha256` equals the document's current
-body hash (`doc-check doc` prints `approval_check=match`); a later session resumes after that
-gate without asking again (SKILL.md section 2). The body hash covers the text below the front
-matter without the sections only the judge writes (Approval, Commit, Judge verification, Judge
-disposition, Claim audit, Automated review; in `01-change.md` also its PR section, written
-after the approval), so recording the answer does not change it, and any other edit does.
+section holds the user's words verbatim, and `approval_sha256` equals the document's current body
+hash (`doc-check doc` prints `approval_check=match`); a later session resumes after that gate
+without asking again (SKILL.md section 2). The body hash covers the text below the front matter
+without the sections only the judge writes (Approval, Commit, Judge verification, Judge
+disposition, Claim audit, Automated review; in `01-change.md` also its PR section, written after
+the approval), so recording the answer does not change it, and any other edit does.
 
 The ticket file's front matter (template `templates/ticket.md`, written by
 `/jaiminho:ticket`): `ticket`, `title`, `tracker_url`, `site`, `created`, `status`, and
 `size`, `size_reason`, `size_set_by`, empty until the workflow sets them (SKILL.md section 1,
-item 8; a ticket file without them is read as empty). Its `status` is one of `todo` (written by the ticket skill), `analysis`, `plan-approval`,
-`implementation`, `implementation-approval`, `commit`, `pr`, `done`, `rejected` (set by the
-workflow).
+item 8; a ticket file without them is read as empty). Its `status` is one of `todo` (written by
+the ticket skill), `analysis`, `plan-approval`, `implementation`, `implementation-approval`,
+`commit`, `pr`, `done`, `rejected` (set by the workflow).
 
 ## Claim form
 
-The golden rule, written so a script can check it. It applies to 01, 02, 04, 05 and 06, to
-every section of them, the judge's included, and to the chat output (SKILL.md section 6).
+The golden rule, written so a script can check it. It applies to 01, 02, 04 and 06, to
+every section of them, the judge's included, and to the chat output (SKILL.md section 6). The PR text
+(`05-pr.md`, the PR section of `01-change.md`) carries no references: it states only what 04 (or
+`01-change.md`) or the diff shows, and `doc-check pr` checks its form.
 Every factual statement about the system (code, configuration, behaviour, an environment), its
 history, its causes, the tracker or another ticket takes one of three forms:
 
@@ -71,74 +73,50 @@ matches or contradicts. The judge's sentences cite `[E<n>]` or `[J<n>]` like any
 
 `doc-check claims <document>` reports orphan references, `E<n>` rows nothing cites, rows
 without a Kind, a Source (`path:line` for a file) or a Result, a missing `## Evidence` table,
-unmarked entries of the Inferred section, and trigger phrases on a sentence with no reference
-outside the Inferred section, quotes, code and evidence tables: `known`, `already`, `separate
-ticket`, `not caused by`, `unrelated`, `caused by`, `because`, `since version`,
-`pre-existing`, `as expected`, `should work`, `will be fixed`, and the Portuguese `conhecido`,
-`já existe`, `outro ticket`, `não é causado`, `não relacionado`, `causado por`,
-`pré-existente`. The script flags; the judge decides. A flag fixed by the author disappears; a
+unmarked entries of the Inferred section, and trigger phrases (the list is in the golden-rule
+block of `briefs.md`) on a sentence with no reference outside the Inferred section, quotes, code
+and evidence tables. The script flags; the judge decides. A flag fixed by the author disappears; a
 flag that stays is answered in Judge verification with a line the script recognises:
 
 ```
 - Flag answered: "because" in "<words copied from the flagged sentence>": <why it stays>.
 ```
 
-Why this form: a bracketed reference resolves mechanically to one row that names what was run
-or read, so an orphan or an empty source is found by a script instead of by a reader; the
-evidence sits in one table the verifier re-derives row by row; and an unmarked causal or
-historical phrase is flagged by default instead of passing as prose.
-
-Longer output goes in `evidence/` and is cited by file name in the Result column.
-
 ## Size
 
-Proportion (rule 11): documents, evidence and review rounds are sized to the ticket. The
-judge, not a subagent, sets the size once, before the first brief, from the ticket text, the
-tracker issue and the adapter (SKILL.md section 1, item 8, with the facts `doc-check size`
-prints), records it in the ticket file and states it with its reason in every brief:
+SKILL.md (section 1, item 8) defines the classes. The class sets the caps, in words, that
+`doc-check folder <ticket folder> --size <size>` measures (`doc-check pr` for the PR text):
 
-- `trivial`: one file or one configuration value; the ticket states the exact target and the
-  exact new value (or the exact asset); no logic, schema, dependency, access, security, data
-  or content-model change; reverting one commit undoes it; one check proves it. It runs the
-  short path of `trivial.md` with its own budget (`01-change.md` at most 150 words, its PR
-  section at most 80) and escalates to `small`, one way, on a second file, a failed check, a
-  mismatch with the ticket or doubt.
-- `small`: the change touches one or two files (the files the ticket names or clearly
-  implies), needs no design (no design link, frame or visual detail to match) and no data
-  migration (no schema, database, stored content or configuration import to change).
-- `standard`: anything else, and any ticket the judge is unsure about. When step 1 or step 2
-  shows that a small ticket is bigger (a third file, a design, a migration), the judge makes it
-  standard, says so in Judge verification and in every later brief, and records it in the
-  ticket file (`size`, `size_reason`, `size_set_by: judge`).
+| Document | small | standard |
+|---|---|---|
+| `01-functional-analysis.md` | 400 | 500 |
+| `02-technical-plan.md` | 500 | 800 |
+| `03-plan-review.md` | 300 | 600 |
+| `04-implementation-report.md` | 700 | 800 |
+| PR text, URLs left out | 80 | 150 |
 
-**Budgets for a small ticket** (hard caps, measured by `doc-check folder <ticket folder> --size
-small`, which counts the words of the body without the judge's sections and without the
-`## Evidence` table: the caps limit prose, never evidence):
+`trivial`: `01-change.md` 200, its Change and PR sections left out; PR text 40.
 
-| Item | Cap |
-|---|---|
-| `01-functional-analysis.md` | under 300 words |
-| `02-technical-plan.md` | under 400 words, exactly one option unless the ticket asks for alternatives |
-| `04-implementation-report.md` | under 500 words, the verifier's report in section 9 included (its Claim audit section excluded) |
-| `05-pr.md` | under 250 words |
-| `evidence/` | at most 5 files |
-| Verifier, per review | at most 5 attack inputs and 2 mutants; the claim audit adds no round |
-| Command output quoted in a document | only the lines that prove the claim |
+- A cap counts everything below the front matter: tables, evidence rows, the judge's and the
+  verifier's sections. Only the Automated review section is left out.
+- Raw output goes to `evidence/` (small ticket: at most 5 files), and the Result column cites the
+  file name. A document quotes only the lines that prove a claim.
+- Over the cap: one send-back to the author, with the number to reach; still over, the judge
+  records it and goes on. The judge never trims an author's text. A document that was final before
+  this run is not sent back, and one written before the class went down keeps its caps.
+- Small ticket, per verifier round: at most 5 attack inputs and 2 mutants.
 
-A document over its cap is a defect: the judge sends it back to its author with the count to
-reach; it never trims the text itself. A small ticket uses the short form given under each
-outline: the listed sections in full, the others merged into them or one line each,
-`Not applicable: <reason>`. The front matter, the Approval section, the evidence for every
-claim, the `## Evidence` table and the `Judge verification` section are never dropped. A
-standard ticket uses the full outline, with no word cap; a section that does not apply is still
-one line, `Not applicable: <reason>`.
+**One outline per document, at every size.** A section that does not apply is left out, heading
+included. Approval and Evidence always stay, and every claim keeps its evidence.
 
-Each document ends with a `Judge verification` section that only the judge writes: its `J<n>`
-table (what was re-run, the result, the verdict), the `doc-check claims` result, each flag
-answered, and the corrections made. Apart from the front matter, the Approval section and that
-section, the judge writes nothing in a subagent's document except a verifier's report saved
-verbatim with its Judge disposition (`03`, section 9 of `04`, the Claim audit section of `05`),
-the Commit section of `04` and the Automated review section of `05`.
+`Judge verification`, at the end of each document, is written only by the judge: its `J<n>` table
+(what was re-run, the result, the verdict), the `doc-check claims` result, each flag answered, and
+the corrections made. Apart from it, the front matter and the Approval section, the judge writes
+nothing in a subagent's document except a verifier's report saved verbatim with its Judge
+disposition (`03`, "Independent verification" of `04`, the Claim audit section of `06`), and the
+whole of `05`. `commit-approved.py` writes the Commit section of `04`; `commit: none` means no file changed.
+
+Documents written before this outline (numbered sections, "Not applicable" lines) stay as they are.
 
 ## 01-functional-analysis.md
 
@@ -152,30 +130,24 @@ date: <YYYY-MM-DD>
 
 # <KEY>: Functional analysis
 
-Ticket: <link and title>. Site and environment: <...>. Evidence directory: evidence/.
+Ticket: <link and title>. Site and environment: <...>.
 
 > Functional only: what must change and why. No implementation detail.
 
-## 1. Requirement            verbatim from the tracker and from the User comments, quoted
-## 2. Interpretation         | # | Ticket line | Interpretation |
-## 3. Current behaviour      measured, one row or sentence per fact, each with [E<n>]
-## 4. Claims in the ticket   | Claim (quoted) | Verdict: confirmed, refuted, unverified | Evidence |  every factual claim of the ticket, User comments included
-## 5. Scope                  pages, sites, states, widths, each mapped to a ticket line
-## 6. Functional requirements  FR-n, each with its ticket line
-## 7. Design details         | Element | Property | Value | Source |  every detail; for a missing frame: the derived value and how it was measured
-## 8. Acceptance criteria    AC-n: before -> after, measurable, with the check that proves it
-## 9. Non-goals
-## 10. Observations, out of scope
-## 11. Open questions        | Question | Why it matters | Default in use |
-## 12. Inferred, not verified  "Inferred:" entries, each with the test that would prove it, or "None."
-## 13. Evidence              | ID | Kind | Source | Result |
+## Requirement               quoted verbatim from the tracker and the User comments
+## Interpretation            | # | Ticket line | Interpretation |
+## Current behaviour         measured, one row or sentence per fact, each with [E<n>]
+## Claims in the ticket      | Claim (quoted) | Verdict: confirmed, refuted, unverified | Evidence |  every factual claim of the ticket, User comments included
+## Scope                     pages, sites, states, widths, each mapped to a ticket line; non-goals
+## Functional requirements   FR-n, each with its ticket line
+## Design details            | Element | Property | Value | Source |  every detail; for a missing frame: the derived value and how it was measured
+## Acceptance criteria       AC-n: before -> after, measurable, with the check that proves it
+## Observations, out of scope
+## Open questions            | Question | Why it matters | Default in use |
+## Inferred, not verified    "Inferred:" entries, each with the test that would prove it
+## Evidence                  | ID | Kind | Source | Result |
 ## Judge verification
 ```
-
-Short form (small ticket, under 300 words): sections 1, 2, 3, 4, 6, 8, 10, 11, 12, 13 and
-Judge verification. Section 4 lists every factual claim of the ticket (one row each, or one
-line `None: the ticket states no fact about the system`); section 5 is one line in section 2;
-7 and 9 are one line each, or omitted when empty.
 
 ## 02-technical-plan.md
 
@@ -198,40 +170,31 @@ ticket_sha256:
 - Decision: pending | approved | changes-requested | rejected, on <date>
 - The user's words, verbatim: "<...>"
 - Re-checked by the judge before asking: <[J<n>] references to rows of Judge verification>
-- Decisions for the user: | ID | Decision | Options | Ticket line |
-- Pending questions (unattended run): <list>
-- Plan changes needed (implementer, step 4): <list, or none>
+- Decisions of the user (D-n), pending questions (unattended run), plan changes needed
+  (implementer, step 4): <each when there is one>
 
 Base: <branch at hash>. Proposed branch: <name>. Stack facts: <versions, each with [E<n>]>.
 
-## 0. Verdict summary        | # | Requirement | Feasible / Feasible with risk / Not feasible | Key evidence [E<n>] |
-## 1. Current implementation  each fact with [E<n>]
-## 2. Options considered     with trade-offs and evidence
-## 3. Chosen design          per file or component; FR -> change
-## 4. Ordered implementation plan  numbered steps, each with its FR and files
-## 5. Test plan              automated tests to add; proven adapter commands; browser checks with widths and states; each AC -> its check
-## 6. Risks, deploy and rollback
-## 7. Decisions for the user  only items that map to a ticket line
-## 8. Open questions
-## 9. Observations, out of scope
-## 10. Plan review outcome   first draft: one line, "03-plan-review.md and its Judge disposition"; a revision adds how the plan changed
-## 11. Inferred, not verified  "Inferred:" entries, each with the test that would prove it, or "None."
-## 12. Evidence              | ID | Kind | Source | Result |
-## Change log                dated entries for each revision
+## Verdict summary           | # | Requirement | Feasible / Feasible with risk / Not feasible | Key evidence [E<n>] |
+## Current implementation    each fact with [E<n>]
+## Options considered        with trade-offs and evidence; a small ticket has one option, given in Chosen design
+## Chosen design             per file or component; FR -> change, and why
+## Ordered implementation plan  numbered steps, each with its FR and every file it changes
+## Test plan                 automated tests to add; proven adapter commands; browser checks with widths and states; each AC -> its check
+## Risks, deploy and rollback
+## Decisions for the user    | ID | Decision | Options | Ticket line |  only items that map to a ticket line
+## Open questions
+## Observations, out of scope
+## Inferred, not verified
+## Evidence
+## Change log                a dated entry per revision: how the plan changed
 ## Judge verification
 ```
 
-Short form (small ticket, under 400 words): Approval, then sections 0, 1, 4, 5, 7, 10, 11, 12,
-Change log and Judge verification. Sections 2 and 3 become one paragraph in section 4: the one
-option chosen and why (a second option only when the ticket asks for alternatives); 6, 8 and 9
-are one line each. Section 4 names every file the change touches.
-
 ## 03-plan-review.md
 
-The verifier's report at step 2, saved verbatim by the judge. With plan review on: header,
-Findings table with BLOCKING / RISK / LOOSE / REJECTED, Evidence per finding, Claim audit,
-Attacks tried that failed, Observations, out of scope, Artifacts written by commands, Verdict.
-With plan review off: the Claim audit section alone. Then:
+The verifier's report at step 2, saved verbatim by the judge: the Findings table and the
+one-line Claim audit; the Claim audit section alone when plan review is off. Then:
 
 ```
 ## Judge disposition         | ID | Accepted or rejected | Reason and evidence |
@@ -247,8 +210,9 @@ status: draft
 date: <YYYY-MM-DD>
 branch: <branch>
 base: <hash>
-head: <hash>
-files: <the plan's files, comma separated>
+head: <HEAD at step 4, the commit hash after step 6>
+files: <the changed files, comma separated>
+untracked: <the user's, comma separated, or empty>
 approval: pending
 approved_on:
 approval_sha256:
@@ -260,63 +224,67 @@ commit:
 # <KEY>: Implementation report
 
 ## Approval (step 5)         same fields as in 02
-## Commit (step 6)           hash, message, git show --stat (written after step 6)
+## Commit (step 6)           written by commit-approved.py: hash, message, git show --stat
 
-## 1. What was delivered     | FR | Change | Files |
-## 2. Static checks and tests  | Check | Command | Result |  proven adapter commands, then new tests, each with [E<n>]
-## 3. Acceptance criteria    | AC | Check | Before | After | Evidence [E<n>] |
-## 4. Browser checks         URL, measured viewport, state, console errors
-## 5. Regression checklist   | Item | Answer | Evidence |
-## 6. Findings during implementation
-## 7. Deviations from the plan  none, or each one with the reason; open for the user at step 5
-## 8. Deployment notes and open items (For QA)
-## 9. Independent verification  the verifier's report verbatim, its Claim audit included, then Judge disposition
-## 10. Evidence              | ID | Kind | Source | Result |
-## 11. Inferred, not verified  "Inferred:" entries, each with the test that would prove it, or "None."
+## What was delivered        | FR | Change | Files |
+## Static checks and tests   | Check | Command | Result |  proven adapter commands, then new tests, each with [E<n>]
+## Acceptance criteria       | AC | Check | Before | After | Evidence [E<n>] |
+## Browser checks            URL, measured viewport, state, console errors
+## Regression checklist      | Item | Answer | Evidence |  items that do not apply share one row
+## Findings during implementation
+## Deviations from the plan  each one with the reason; open for the user at step 5
+## Deployment notes and open items (For QA)
+## Independent verification  the verifier's report verbatim, then Judge disposition
+## Evidence
+## Inferred, not verified
 ## Judge verification
 ```
 
-Short form (small ticket, under 500 words with section 9, its Claim audit excluded): Approval,
-Commit, sections 1, 2, 3, 5, 7, 9, 10, 11 and Judge verification. Section 4 is one line when no
-page changed; 6 and 8 are one line each. `head` is HEAD at step 4 and the commit hash after
-step 6.
-
 ## 05-pr.md
+
+The judge writes it, in English. Title and Description are the text the user pastes.
 
 ```
 # <KEY>: Pull request
 
-Branch <branch> at <hash>, base <base branch>. Not pushed: pushing and opening the PR
-are the developer's steps. Push command: <command>.
+Branch <branch> at <hash>, base <base branch>. Push command: <command>.
 
 ## Title
 <KEY>: <summary>              (or the adapter's convention)
 
 ## Description
-## Summary                   what changed and why, with the ticket link
-## Changes                   per FR
-## Test plan                 checks run, with results, each with [E<n>]
-## For QA                    open items, recorded failures not accepted by anyone, deploy notes
-## Evidence                  | ID | Kind | Source | Result |
-## Inferred, not verified    only when there is an inferred statement
+- <what changed>              1 to 3 bullets, one line each
 
-## Judge verification        judge only
-## Claim audit               judge only: the verifier's claim audit of 05 and 06, verbatim
-## Judge disposition         judge only
-## Automated review          judge only; option "Wait for automated PR review" (steps.md, Options)
+Ticket: <URL>                 (or the key, when there is no tracker)
+
+For QA: <action>              only when someone must act
+
+## Automated review          option "Wait for automated PR review" (steps.md, Options)
 State: <done | pending, no PR yet | pending, review not posted | failed>, <YYYY-MM-DD>
 PR: <URL>. Reviewer: <login>. Since: <time>. Waited: <minutes> min in <calls> calls.
 Last observed: <the last observed line of wait-review.sh>      (pending or failed)
 | # | Comment (URL) | Verdict: accepted or declined | Reason | Follow-up commit |
 ```
 
-In English. Every statement maps to evidence in 04 or to the diff, in the claim form: the PR
-description is Summary to Evidence, and its references stay in the pasted text so a reader can
-trace each statement. Small ticket: under 250 words, each section a few lines; For QA still
-lists every open item. The judge's sections are written after the analyst's text and do not
-count toward the budget. The Automated review section is written after the PR exists; its
-`State:` line is what the workflow resumes from (SKILL.md section 2): anything but `done` with
-the option on resumes at the wait. An older `05` may call it `PR review`.
+Example, a CSS change:
+
+```
+## Title
+ABC-123: Align the footer links on mobile
+
+## Description
+- Stacks the footer links in one column below 768 px.
+
+Ticket: https://example.atlassian.net/browse/ABC-123
+```
+
+Left out on purpose: why it was done, how it was tested, evidence, alternatives, unchanged
+behaviour. They are in 01, 02 and 04.
+
+The Automated review section is written after the PR exists; its `State:` line is what the
+workflow resumes from (SKILL.md section 2): anything but `done` with the option on resumes at
+the wait. An older `05` may call it `PR review`, and may hold the longer outline with a claim
+audit: leave it as it is.
 
 ## 06-tracker-comment.md
 
@@ -334,6 +302,8 @@ the PR link if the PR exists; every factual sentence with [E<n>]>
 
 ## Evidence                  | ID | Kind | Source | Result |  pasted with the comment
 ## Inferred, not verified    only when there is an inferred statement
+## Claim audit               judge only: the verifier's claim audit of 06, verbatim
+## Judge disposition         judge only
 ```
 
-No claim beyond what 04 and 05 prove. Its claim audit runs with 05's and is saved in `05`.
+No claim beyond what 04 proves.
