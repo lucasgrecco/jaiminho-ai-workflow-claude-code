@@ -20,7 +20,7 @@ which is in the main checkout and serves every worktree.
 status: todo | analysis | plan-approval | implementation | implementation-approval | commit | pr | done | rejected
 (the workflow sets it; the documents in this folder win when they disagree).
 size: trivial | small | standard, size_reason and size_set_by (judge | user): set by the workflow before the
-first step. Overrides "Size: <class>" sets it for this ticket.
+first step. Overrides "Size: <class>", or one word in the chat, sets it for this ticket.
 The workflow needs requirement text: tracker text, User comments, or a source of truth that states it.
 -->
 

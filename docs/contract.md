@@ -50,7 +50,8 @@ Non-goals: permission allowlists (every profile runs in auto mode), spend limits
 ## 4. The canonical workflow (owned by the workflow skill)
 
 Seven steps. The orchestrating session is the **judge**: it delegates every step to subagents and
-validates what they return against evidence. It does not execute steps itself.
+validates what they return against evidence. It does not execute steps itself, except steps 6 and
+7: it commits through `commit-approved.py` only, and writes the PR text.
 
 | Step | What | Output in the ticket folder |
 |---|---|---|
@@ -60,7 +61,7 @@ validates what they return against evidence. It does not execute steps itself.
 | 4 | Implementation, with tests. Independent verification. | `04-implementation-report.md` |
 | 5 | **User approval gate** | decision recorded at the top of `04-implementation-report.md` |
 | 6 | Commit | commit hash recorded in `04-implementation-report.md` |
-| 7 | PR title and description | `05-pr.md` |
+| 7 | Short PR title and description | `05-pr.md` |
 
 Optional, driven by the adapter's Workflow options: tracker comment draft `06-tracker-comment.md`,
 worktree per ticket, wait for automated PR review. Evidence files go in `evidence/`.
@@ -92,7 +93,8 @@ Rules the skill must carry (they used to live in ticket files and per-project me
 
 ## 5. Subagents (plugin `agents/`)
 
-All run on Opus at xhigh effort, set in the agent definition so it does not depend on memory.
+All run on Opus at xhigh effort, set in the agent definition so it does not depend on memory. The one
+exception is the trivial brief, whose call passes `effort: medium` (section 17).
 
 | Agent | Role |
 |---|---|
@@ -203,9 +205,10 @@ Details and evidence: `docs/plugin-mechanics.md`. These are binding on every par
 3. **drupal-expert ships without `references/`.** The copy's reference files are notes about one
    project, not upstream material. With them gone the skill needs no `allowed-tools` rule and can
    be started by the model in every permission mode.
-4. **Rule 11, proportion.** Documents, evidence and review rounds are sized to the ticket. A
-   one-line change gets a short analysis and a short plan. No step is skipped and no gate is
-   passed for the sake of speed, but nothing is padded. Every subagent brief carries this rule.
+4. **Rule 11, proportion.** Documents, evidence and review rounds are sized to the ticket
+   (section 17). No step is skipped and no gate is passed for the sake of speed, except on the
+   trivial path, but nothing is padded. A section that does not apply is left out. Every subagent
+   brief carries this rule.
 5. **Duplicate capability providers are reported, never changed.** When a project defines its own
    server for a capability the plugin also provides, the doctor warns with the exact fix and
    onboarding records it under Known gaps. Neither edits the project's settings.
@@ -219,8 +222,8 @@ Details and evidence: `docs/plugin-mechanics.md`. These are binding on every par
    background agents; the judge's turn ends only at a stop of the resume table.
 2. A ticket without requirement text stops before step 1. Requirements are never inferred from
    branch or file names.
-3. Small tickets have hard budgets (documents.md). Proportion is enforced by the judge, not
-   left to the subagents.
+3. Every size has word caps that count the whole document (documents.md). The judge enforces them,
+   not the subagents: one send-back, then the excess is recorded and the ticket goes on.
 4. An approval records the sha256 of the approved document body; a changed body is not approved.
 5. Corrections to single-value adapter rows marked user go to Known gaps and Pending questions,
    never to a second row.
@@ -257,21 +260,39 @@ Details and evidence: `docs/plugin-mechanics.md`. These are binding on every par
 
 1. The golden rule binds every agent, the judge included. The workflow reads the golden-rule
    skill at the start of every run and every brief carries its text verbatim.
-2. Every factual statement in a workflow document, in the PR text, in the tracker comment
-   draft and in the chat output is backed by evidence produced in this run and referenced in
+2. Every factual statement in a workflow document, in the tracker comment draft and in
+   the chat output is backed by evidence produced in this run and referenced in
    the text, or is marked as inferred. A statement with neither is not written.
-3. A verifier audits finished text claim by claim, the judge's own sections included. An
-   unsupported statement presented as fact is a blocking finding.
+3. A verifier audits finished text claim by claim, the judge's own sections included, and reports
+   only what fails. A false claim about the code, the plan or an acceptance criterion is blocking.
+   Any other unsupported statement, wording, format or citation defect is fixed by its author and
+   confirmed by `doc-check claims`, with no new round. A review has one round at every size, and one
+   more only after an accepted blocking finding.
+   The PR text is exempt from inline references and from this audit (approved by the user on
+   2026-12-22). It states only what the approved report or the diff shows, within the caps of
+   `doc-check pr`, and the judge checks it once against the diff.
 4. The workflow never writes to a tracker. The tracker comment is a draft for the user.
 
 ## 17. Sizes
 
-1. The judge classifies every ticket as trivial, small or standard before the first brief and
-   records the class and its reason in the ticket file. A ticket override wins.
-2. A trivial ticket (one file or one value, exact target and value stated, no logic, schema,
-   dependency, access or data change, one check proves it) runs a short path: one implementer
-   call, one document, the judge's own re-run, one approval gate, commit, short PR text. This is
-   the one exception to the rule that no step is skipped.
-3. Escalation from trivial to small is automatic and one-way on a second file, a failed check,
-   a mismatch with the ticket, or doubt.
-4. The golden rule and the approval gate before a commit hold for every size.
+1. Step zero: the judge classifies every ticket as trivial, small or standard before the first brief,
+   after a read-only look at the code of at most 6 calls, and records the class and its reason in the
+   ticket file. The expected diff and its risk decide, never the ticket's length, wording or file
+   count, and doubt picks the lighter class. Trivial is a mechanical, revertible, checkable change in
+   any number of repository files, never a deploy or update hook or database content. Small is
+   contained logic, a choice between local fixes included (the user settles it at the plan gate), or
+   a ticket with no repository change, which ends after the second gate with no commit and no PR
+   text. Standard needs a named risk: architecture, a data or schema migration, access or security, a
+   new or upgraded dependency, or a choice that changes architecture, a contract other code depends
+   on, or data.
+2. A trivial ticket runs a short path: one implementer call at medium effort, one document, two
+   re-checks by the judge (the diff and the one check), one approval gate, commit, short PR text. This
+   is the one exception to the rule that no step is skipped.
+3. The class changes up from trivial to small on an unexpected file that is not the same mechanical
+   change, a failed check, a target that is not what the ticket says, or a risk; from small to
+   standard on a risk. It goes down once, from standard to small, before the plan gate, when no
+   risk is confirmed and the adapter allows it. The user overrules it with one word or a ticket
+   override, and the judge never changes a class the user set.
+4. The golden rule and the approval gate before a commit hold for every size. The judge commits
+   only through `commit-approved.py`, which refuses without a recorded approval of exactly that
+   document and those files.
