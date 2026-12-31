@@ -5,6 +5,7 @@ tracker_url: <URL or none>
 site: <site from the adapter, or n/a>
 created: <YYYY-MM-DD>
 status: todo
+round: 1
 size:
 size_reason:
 size_set_by:
@@ -19,6 +20,8 @@ Project facts (URLs, commands, access) live in the adapter: PROJECT.md at the to
 which is in the main checkout and serves every worktree.
 status: todo | analysis | plan-approval | implementation | implementation-approval | commit | pr | done | rejected
 (the workflow sets it; the documents in this folder win when they disagree).
+round: set by the workflow. A ticket that came back runs again, as the next round, with
+/jaiminho:workflow <KEY> reopened: <what came back>
 size: trivial | small | standard, size_reason and size_set_by (judge | user): set by the workflow before the
 first step. Overrides "Size: <class>", or one word in the chat, sets it for this ticket.
 The workflow needs requirement text: tracker text, User comments, or a source of truth that states it.

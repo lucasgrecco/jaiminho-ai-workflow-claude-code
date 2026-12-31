@@ -41,14 +41,31 @@ Claim form, how the rule is written in every document you write or review, and i
   causado, não relacionado, causado por, pré-existente.
 ```
 
+## Round block (from round 2 on, in every brief)
+
+In round 1 its field is left out.
+
+```
+Round {{n}} of this ticket. The user reopened it.
+- The requirement is the section "## Round {{n}}" of the ticket file, alone. The tracker description and
+  the earlier sections are context: they belong to the earlier rounds.
+- Earlier rounds are in {{ticket folder}}/round-<m>/. Read them to understand; they are never evidence
+  rows and never changed.
+- 01, or the check on the trivial path, names what must keep passing next to the change, and every
+  earlier FR, decision or test that this round reverses.
+- What already ran in an environment (a migration, an update or deploy hook, an import) gets a new one,
+  never an edit of the old one.
+```
+
 ## Common header (start of every brief)
 
 ```
 {{golden-rule block}}
+{{round block, from round 2 on}}
 
 Ticket: {{KEY}}, {{title}}
 Ticket folder: {{absolute path}}
-Repository: {{ROOT}} on branch {{branch}} at {{short hash}}
+Repository: {{ROOT; from round 2 on, the round's work directory}} on branch {{branch}} at {{short hash}}
 Date: {{YYYY-MM-DD}}
 Language of the documents: {{adapter option}}
 Environment in scope: {{the environment the user named, or "local"}}

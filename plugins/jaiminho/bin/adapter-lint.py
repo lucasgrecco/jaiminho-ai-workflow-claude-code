@@ -16,9 +16,11 @@ Source, Status and Checked, date formats, dated bullets, and a heuristic scan th
 fails on anything that looks like a secret. Workflow options: the yes/no rows must say yes or
 no; the optional row 'Max wait for automated PR review' holds whole minutes (1 to 1440) and,
 when absent, means the default of 10 minutes; the optional rows 'Trivial path' (absent: yes) and
-'Push and open the PR' (absent: no) say yes or no; the optional row 'Largest size without asking'
-says trivial, small or standard (absent: trivial). A secret finding names the line and the kind
-of secret, never the value.
+'Push and open the PR' (absent: no) say yes or no; the optional row 'Smallest size without asking'
+says trivial, small or standard (absent: trivial). Its older name 'Largest size without asking' is
+still read, and the two may not disagree. A near miss of these names ('Trivial', 'Minimum size', 'Size',
+another case or spacing; meant_size_row in doc-check.py has the rule) is an error. A secret finding
+names the line and the kind of secret, never the value.
 
 Tools rows: a proven row names exactly one provider (one MCP server prefix or one CLI)
 and its Checked date; a detected row may list several, separated by ';'. Provider
@@ -29,10 +31,17 @@ Python 3 standard library only. The template is templates/PROJECT.md in this plu
 """
 
 import datetime
+import importlib.util
 import math
 import os
 import re
 import sys
+
+sys.dont_write_bytecode = True
+_spec = importlib.util.spec_from_file_location(
+    "doc_check", os.path.join(os.path.dirname(os.path.abspath(__file__)), "doc-check.py"))
+dc = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(dc)
 
 PROVENANCE = ("detected", "proven", "user", "assumed", "unknown")
 PLANS_DIRS = (".ai_plans", ".ai_plan")
@@ -80,8 +89,7 @@ MAX_WAIT_RE = re.compile(r"^(\d{1,4})(?: ?(?:min|minutes))?$")
 # Other optional Workflow options rows. Absent means the default; never required rows, so older
 # adapters stay clean.
 OPTIONAL_YES_NO = {"Trivial path": "yes", "Push and open the PR": "no"}  # row -> its default
-LARGEST_SIZE_OPTION = "Largest size without asking"  # trivial | small | standard, default trivial
-SIZE_CLASSES = ("trivial", "small", "standard")
+SIZE_OPTIONS, SIZE_CLASSES = dc.SIZE_OPTIONS, dc.SIZE_CLASSES
 
 NOT_USED = "not used"
 NO_PROVIDER = ("none", "unknown", "not used", "-", "")
@@ -558,13 +566,16 @@ class Linter:
                 self.nonempty(name, ln, row, (key_col, "Value"))
                 src = self.source(name, ln, row)
                 assumed += src == "assumed"
+                meant = dc.meant_size_row(k, row["Value"]) if name == "Workflow options" else None
+                if meant:
+                    self.err(ln, "Workflow options: '%s' is not the name of a row; write '%s'" % (k, meant))
                 if name == "Workflow options" and row["Value"]:
                     v = row["Value"]
                     if k in YES_NO_OPTIONS and v not in ("yes", "no"):
                         self.err(ln, "Workflow options: '%s' must be yes or no" % k)
                     if k in OPTIONAL_YES_NO and v not in ("yes", "no"):
                         self.err(ln, "Workflow options: '%s' must be yes or no (absent means %s)" % (k, OPTIONAL_YES_NO[k]))
-                    if k == LARGEST_SIZE_OPTION and v not in SIZE_CLASSES:
+                    if k in SIZE_OPTIONS and v not in SIZE_CLASSES:
                         self.err(ln, "Workflow options: '%s' must be one of %s (absent means trivial)"
                                  % (k, " | ".join(SIZE_CLASSES)))
                     if k == MAX_WAIT_OPTION:
@@ -572,6 +583,10 @@ class Linter:
                         if not m or not 1 <= int(m.group(1)) <= 1440:
                             self.err(ln, "Workflow options: '%s' must be a whole number of minutes from 1 to 1440, "
                                          "e.g. %d (the default when the row is absent)" % (k, MAX_WAIT_DEFAULT))
+            new, old = (seen.get(k) if name == "Workflow options" else None for k in SIZE_OPTIONS)
+            if new and old and new[1]["Value"] != old[1]["Value"]:
+                self.err(old[0], "Workflow options: '%s' is the older name of '%s' and says something else; "
+                                 "keep one row" % SIZE_OPTIONS[::-1])
 
         for ln, row in t.get("Sites and URLs", []):
             name = "Sites and URLs"

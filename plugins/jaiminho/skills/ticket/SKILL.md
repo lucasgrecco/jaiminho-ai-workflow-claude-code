@@ -73,7 +73,9 @@ Run each command on its own, not chained with `;` or `&&`.
    `<plans_dir>/TODO/<KEY>/` for layout `board`.
 5. If a ticket file for this key already exists (flat: `<plans_dir>/<KEY>/<KEY>.md`; board:
    `<KEY>.md` in a folder named `<KEY>` or `<digits>-<KEY>` under `TODO/`, `IN-PROGRESS/`
-   or `DONE/`), do not write anything. Report its path and stop. If such a folder exists
+   or `DONE/`), do not write anything. Report its path and stop, and say that a ticket that
+   came back runs again, as a new round, with `/jaiminho:workflow <KEY> reopened: <what came back>`. If such a
+   folder exists
    without `<KEY>.md` (documents written before the ticket file), it is the ticket folder:
    write the ticket file into it, and touch nothing else in it.
 
@@ -116,7 +118,7 @@ that now matches. Any other non-zero exit: stop and report it. Do not edit `.git
 Then read `${CLAUDE_PLUGIN_ROOT}/templates/ticket.md` and write `<ticket folder>/<KEY>.md` from it:
 
 - Front matter: `ticket`, `title`, `tracker_url`, `site`, `created` (from `date +%F`),
-  `status: todo`, and `size`, `size_reason`, `size_set_by` left empty (the workflow sets
+  `status: todo`, `round: 1`, and `size`, `size_reason`, `size_set_by` left empty (the workflow sets
   them).
 - Heading `# <KEY>: <title>`.
 - Source of truth: the tracker URL, plus any design URL, path or file the user named.

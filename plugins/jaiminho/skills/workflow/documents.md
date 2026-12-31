@@ -12,6 +12,7 @@
   06-tracker-comment.md        optional, a draft the developer pastes; the workflow never posts it
   approved.md                  during a review fix, a copy of the approved 04 or 01-change.md
   evidence/                    raw output cited by the documents
+  round-<n>/                   an earlier round, archived whole and never changed (steps.md, New round)
 ```
 
 Front matter is flat `key: value` lines. The workflow resumes from it, so keep it exact: `status`
@@ -26,9 +27,11 @@ disposition, Claim audit, Automated review; in `01-change.md` also its PR sectio
 the approval), so recording the answer does not change it, and any other edit does.
 
 The ticket file's front matter (template `templates/ticket.md`, written by
-`/jaiminho:ticket`): `ticket`, `title`, `tracker_url`, `site`, `created`, `status`, and
+`/jaiminho:ticket`): `ticket`, `title`, `tracker_url`, `site`, `created`, `status`, `round` (the
+current one, 1 when missing), and
 `size`, `size_reason`, `size_set_by`, empty until the workflow sets them (SKILL.md section 1,
-item 8; a ticket file without them is read as empty). Its `status` is one of `todo` (written by
+item 8; a ticket file without them is read as empty). From round 2 on, its section `## Round <n>` holds
+the round's requirement. Its `status` is one of `todo` (written by
 the ticket skill), `analysis`, `plan-approval`, `implementation`, `implementation-approval`,
 `commit`, `pr`, `done`, `rejected` (set by the workflow).
 
@@ -55,7 +58,8 @@ history, its causes, the tracker or another ticket takes one of three forms:
    `browser` (URL, measured viewport, state) or `tool` (the tool call and its arguments, a
    tracker or design fetch for example). Result holds only the output lines that prove the
    claim, or the `evidence/` file that holds them. A row records what was run or read in this
-   run; something remembered, or read in another ticket's documents, is not a row.
+   run; something remembered, or read in the documents of another ticket or an earlier round, is not
+   a row.
 2. **Inferred.** The sentence sits in the section `Inferred, not verified` and starts with
    `Inferred:`, followed by the test that would prove it. `Not verified:` starts a check that
    could not be run, with the reason.
@@ -139,7 +143,7 @@ Ticket: <link and title>. Site and environment: <...>.
 ## Interpretation            | # | Ticket line | Interpretation |
 ## Current behaviour         measured, one row or sentence per fact, each with [E<n>]
 ## Claims in the ticket      | Claim (quoted) | Verdict: confirmed, refuted, unverified | Evidence |  every factual claim of the ticket, User comments included
-## Scope                     pages, sites, states, widths, each mapped to a ticket line; non-goals
+## Scope                     pages, sites, states, widths, each mapped to a ticket line; non-goals; from round 2 on, what must keep passing and what earlier FRs, decisions or tests the round reverses
 ## Functional requirements   FR-n, each with its ticket line
 ## Design details            | Element | Property | Value | Source |  every detail; for a missing frame: the derived value and how it was measured
 ## Acceptance criteria       AC-n: before -> after, measurable, with the check that proves it

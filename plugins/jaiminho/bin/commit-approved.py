@@ -9,20 +9,25 @@ document     04-implementation-report.md, or 01-change.md on the trivial path. I
 --follow-up  a further commit on a document whose `commit` is recorded (a fix after the PR review,
              approved again at the gate). `commit` stays; `head` and the Commit section are updated.
 
-Refuses, and changes nothing, unless: the document can be written, the approval is recorded and
-matches the document's text (approval: approved, approval_check=match), every listed file is a file
-of HEAD or of the work directory (a deletion is in HEAD, a rename is its old and its new name), their content hashes to
-`tree_sha256`, the current branch is `branch`, no other file is staged, and no listed file is under
-a plans dir. Names are plain, as the `diff_file=` lines of `doc-check size --diff` print them, not
-quoted as `git status` prints them; a name with a comma cannot be listed. Then it stages the listed
-files, commits them with the message (hooks run, nothing is pushed) and checks that the commit holds
-exactly the entries it staged (mode and blob) and that every listed file equals HEAD. On success it
-writes `commit` and `head` in the front matter and the Commit section, which the approval hash leaves
-out. On any failure once `git commit` ran, HEAD goes back to where it was with a soft reset and nothing
-stays staged; the files stay as a hook left them (a hook that switched the branch or rewrote history
-is only reported). When an earlier run committed and was interrupted before it wrote the document (the
-files equal HEAD, whose commit changes only listed files and has the same message), it records that
-commit; with --follow-up only when its parent is the recorded `head`.
+Refuses, and changes nothing, unless: the document can be written, the approval is recorded and matches
+the document's text (approval: approved, approval_check=match), every listed file is a file of HEAD or
+of the work directory (a deletion is in HEAD, a rename is its old and its new name), their content
+hashes to `tree_sha256`, the current branch is `branch`, no other file is staged, and no listed file is
+under a plans dir. The first commit of 01-change.md is refused too when the ticket's Overrides or the
+adapter do not allow trivial (allowed_sizes of `doc-check size`) and the user did not decide it: the
+ticket file next to the document has neither `size: trivial` with `size_set_by: user` nor the Override
+`Size: trivial`. The adapter is PROJECT.md in the plans dir that holds the ticket folder; without one it
+is refused. A --follow-up is not: it belongs to a change that was committed. Names are plain, as the
+`diff_file=` lines of `doc-check size --diff` print them, not quoted as `git status` prints them; a
+name with a comma cannot be listed. Then it stages the listed files, commits them with the message
+(hooks run, nothing is pushed) and checks that the commit holds exactly the entries it staged (mode and
+blob) and that every listed file equals HEAD. On success it writes `commit` and `head` in the front
+matter and the Commit section, which the approval hash leaves out. On any failure once `git commit`
+ran, HEAD goes back to where it was with a soft reset and nothing stays staged; the files stay as a
+hook left them (a hook that switched the branch or rewrote history is only reported). When an earlier
+run committed and was interrupted before it wrote the document (the files equal HEAD, whose commit
+changes only listed files and has the same message), it records that commit; with --follow-up only when
+its parent is the recorded `head`.
 
 Prints key=value lines: commit=<hash>, the --stat, result=committed. Exit 0 committed, 2 usage,
 3 refused (reason=...), 4 git or a hook failed or changed the content (nothing committed).
@@ -46,6 +51,7 @@ COMMIT_SECTION = re.compile(r'^## +(?:\d+\.\s*)?Commit\b', re.I)
 APPROVAL_SECTION = re.compile(r'^## +(?:\d+\.\s*)?Approval\b', re.I)
 NOTHING = 'nothing to commit: the files equal HEAD'
 PLANS_DIRS = ('.ai_plans', '.ai_plan')
+COLUMNS = ('TODO', 'IN-PROGRESS', 'DONE')  # of the board layout
 LITERAL = dict(os.environ, GIT_LITERAL_PATHSPECS='1')  # file names are never patterns
 PLAIN = {k: v for k, v in os.environ.items() if k != 'GIT_LITERAL_PATHSPECS'}  # for hooks, which inherit it
 
@@ -68,6 +74,29 @@ def git(repo, *args, env=LITERAL):
 
 def names(proc):
     return [x for x in proc.stdout.split('\0') if x]
+
+
+def trivial_refused(doc):
+    """Why the size rule forbids to commit this 01-change.md, or None."""
+    folder = os.path.dirname(os.path.abspath(doc))
+    ticket = os.path.join(folder, re.sub(r'^\d+-', '', os.path.basename(folder)) + '.md')
+    fm, body = dc.split_front_matter(dc.read(ticket)) if os.path.isfile(ticket) else (None, '')
+    decision = dc.size_decision(fm or {}, body)
+    if not dc.size_refused('trivial', decision, ()):
+        return None
+    plans = os.path.dirname(folder)
+    if os.path.basename(plans) in COLUMNS:
+        plans = os.path.dirname(plans)
+    adapter = os.path.join(plans, 'PROJECT.md')
+    if not os.path.isfile(adapter):
+        return 'no adapter at %s, so nothing says that the trivial path is allowed: run /jaiminho:onboard' % adapter
+    allowed, rows, _ = dc.allowed_sizes(adapter, body)
+    if not dc.size_refused('trivial', decision, allowed):
+        return None
+    return ('the trivial path is not allowed without the user (%s: %s), and %s says size: %s, '
+            'size_set_by: %s. The user decides: the word "trivial" in the chat, recorded as size_set_by: user, and '
+            'this commit runs again; or the word "%s", and the ticket escalates to it'
+            % ('; '.join(rows), adapter, ticket, decision[1], decision[2], allowed[0]))
 
 
 def unstage(top):
@@ -195,6 +224,10 @@ def main(argv):
         stop(3, 'commit %s is already recorded' % fm['commit'])
     if follow_up and not fm.get('commit'):
         stop(3, '--follow-up needs a recorded commit')
+    trivial = dc.TRIVIAL_DOC in (os.path.basename(doc), os.path.basename(real))
+    why = trivial_refused(doc) if trivial and not follow_up else None
+    if why:
+        stop(3, why)
     files = sorted({f.strip().strip('`') for f in fm.get('files', '').split(',') if f.strip().strip('`')})
     if not files or not fm.get('tree_sha256'):
         stop(3, 'the front matter has no files or no tree_sha256')

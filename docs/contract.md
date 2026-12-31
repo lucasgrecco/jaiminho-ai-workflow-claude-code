@@ -31,6 +31,8 @@ Non-goals: permission allowlists (every profile runs in auto mode), spend limits
 - **Ticket file**: `<plans dir>/<KEY>/<KEY>.md`. Template: `plugins/jaiminho/templates/ticket.md`.
   Layout `board` (adapter front matter `layout: board`) places ticket folders under
   `TODO/`, `IN-PROGRESS/`, `DONE/` and moves them as the status changes. Layout `flat` is the default.
+- **Round**: one pass of a ticket through the workflow. A ticket that comes back (a QA return, a reopened
+  issue) runs as the next round of the same ticket file (section 18).
 - **Stack pack**: `plugins/jaiminho/stacks/<id>.md`. Detection hints, verification recipes and
   onboarding questions for one stack. `_generic.md` drives the interview for an unknown stack.
 - **Provenance**: `detected | proven | user | assumed | unknown`, as defined in the adapter template.
@@ -39,7 +41,7 @@ Non-goals: permission allowlists (every profile runs in auto mode), spend limits
 
 | Skill | Invoked as | Job |
 |---|---|---|
-| workflow | `/jaiminho:workflow <KEY>` | Runs the 7 steps for one ticket. Stack-neutral. |
+| workflow | `/jaiminho:workflow <KEY> [what came back]` | Runs the 7 steps for one ticket, and again for one that came back. Stack-neutral. |
 | ticket | `/jaiminho:ticket [KEY or tracker URL]` | Creates the ticket file. Asks for what is missing. |
 | onboard | `/jaiminho:onboard` | Creates or refreshes the adapter: detect, prove, ask, write. |
 | doctor | `/jaiminho:doctor` | Runs the preflight check and explains each failure and its fix. |
@@ -156,7 +158,7 @@ passing them to the server as environment variables rather than command-line arg
 
 Details and evidence: `docs/plugin-mechanics.md`. These are binding on every part.
 
-- **Two plugins in one marketplace.** `jaiminho` (skills, agents, hook, browser and design MCP)
+- **Two plugins in one marketplace.** `jaiminho` (skills, agents, hooks, browser and design MCP)
   is installed at user scope in both profiles. `jaiminho-jira` (tracker MCP) is installed in the
   personal profile only: the work profile reads the tracker through its account-level Atlassian
   connector. Gating a server on an unset variable does not work.
@@ -182,12 +184,15 @@ Details and evidence: `docs/plugin-mechanics.md`. These are binding on every par
 - **SessionStart hook.** Runs in every session in every directory on the machine. It must be
   fast, exit 0 always, and print nothing unless the current directory is inside a git repository
   that has a plans dir and a check fails. In a terminal session it waits for the trust dialog.
+- **PostToolUse hook.** `hooks/show-size.py` shows the user the size line after `doc-check size`, because sessions
+  skip an instruction to print it. Its `if` filter keeps it off most other commands; on the rest it prints nothing.
+  It exits 0 always and never blocks a call.
 - **Output style.** `bin/install.sh` sets the built-in `"outputStyle": "Concise"` in each
   profile's user `settings.json`, with a backup and a flag to skip it; uninstall restores the
   previous value. The plugin does not ship a forced output style.
 - **Permissions.** `bin/install.sh` never writes permission rules unless an explicit opt-in flag
   is passed by the user.
-- **Session cost.** Everything in the plugin loads in every session. Keep the hook cheap and the
+- **Session cost.** Everything in the plugin loads in every session. Keep the hooks cheap and the
   MCP list to what the workflow needs: browser and design in `jaiminho`, tracker in `jaiminho-jira`.
 
 ## 12. Amendments after the first build (binding, override earlier sections where they differ)
@@ -264,7 +269,8 @@ Details and evidence: `docs/plugin-mechanics.md`. These are binding on every par
 3. The push and the PR happen only through `pull-request.py open`, when "Push and open the PR" is `yes`
    (adapter or ticket override, `no` when absent), and are covered by the approval of the
    implementation, with no gate of their own. It pushes exactly the approved commit, never forced, and
-   refuses commits the approval does not cover.
+   refuses commits the approval does not cover, except those the open PR of the branch already holds (an
+   earlier round, for example).
 
 ## 16. Golden rule enforcement
 
@@ -288,9 +294,10 @@ Details and evidence: `docs/plugin-mechanics.md`. These are binding on every par
 1. Step zero: the judge classifies every ticket as trivial, small or standard before the first brief,
    after a read-only look at the code of at most 6 calls, and records the class and its reason in the
    ticket file. The expected diff and its risk decide, never the ticket's length, wording or file
-   count, and doubt picks the lighter class. Trivial is a mechanical, revertible, checkable change in
-   any number of repository files, never a deploy or update hook or database content. Small is
-   contained logic, a choice between local fixes included (the user settles it at the plan gate), or
+   count, and doubt picks the lighter class. The user sees both: a hook shows the line that `doc-check size`
+   writes, and every stop and gate question names the class. Trivial is a mechanical, revertible,
+   checkable change in any number of repository files, never a deploy or update hook or database content.
+   Small is contained logic, a choice between local fixes included (the user settles it at the plan gate), or
    a ticket with no repository change, which ends after the second gate with no commit and no PR
    text. Standard needs a named risk: architecture, a data or schema migration, access or security, a
    new or upgraded dependency, or a choice that changes architecture, a contract other code depends
@@ -303,6 +310,38 @@ Details and evidence: `docs/plugin-mechanics.md`. These are binding on every par
    standard on a risk. It goes down once, from standard to small, before the plan gate, when no
    risk is confirmed and the adapter allows it. The user overrules it with one word or a ticket
    override, and the judge never changes a class the user set.
+   The adapter's rows `Trivial path` and `Smallest size without asking` bound every class the judge sets,
+   in every round and on a resume; a ticket override of the same name wins over the row. `doc-check size`
+   prints the allowed classes and fails on a recorded one outside them; an invalid value allows the least, and a
+   near-miss name is reported and takes trivial out.
+   The user's own class is never refused.
 4. The golden rule and the approval gate before a commit hold for every size. The judge commits
    only through `commit-approved.py`, which refuses without a recorded approval of exactly that
-   document and those files.
+   document and those files, and refuses the first commit of a trivial change when these rows do not
+   allow trivial and the user did not decide it. A later review fix belongs to that change.
+
+## 18. Rounds
+
+1. The user decides that a ticket is reopened. The tracker (status, history, comments, or being unreadable) and the
+   ticket's own records only inform: they never open a round, and never prevent or question one. Text after the key
+   that says that the ticket is reopened opens a new round, also on a ticket stopped for good (rejected, or its
+   trivial change failed). Only a later round that is neither delivered nor stopped for good can take it instead: the
+   same words again resume that round, and before its first document new words join it. Any other text counts as no
+   text when it is already in the ticket file, unless the ticket is finished or stopped for good; opens a round on a
+   delivered ticket (finished, older than this workflow, or, with nothing pending, its commit recorded or approved
+   with no file changed); is the request before the first document; and otherwise is a question to the user, which an
+   unattended session leaves open, naming both commands. The session only says whether the words say "reopened";
+   `new-round.py check` decides the rest, and its `--help` has the exact rule.
+   Without text, an attended session always asks on a finished ticket, an unattended one never opens a round,
+   and any other ticket resumes. What to do comes from the user's words or the tracker's comments, never from
+   inference.
+2. The current round is at the top of the ticket folder. `new-round.py open` archives the earlier one whole
+   and unchanged in `round-<n>/`, all or nothing, so its approvals still match. Nothing edits it later. A run
+   of it that was killed is marked (`round-<n>.partial/`), and completed before anything else.
+3. The section `## Round <n>` of the ticket file is the round's only requirement. The original description and
+   the earlier rounds are context, never evidence. The size is set again: an earlier `Size:` Override
+   stays with its round (`Size (round <n>):`) and a new one wins. Both gates, the review, the commit and the PR
+   hold as in round 1.
+4. The branch depends on the previous PR: merged, a new `<branch>-r<n>` from the PR target, which must contain the
+   merge; open, the same branch and PR; no file changed before, a new branch; anything else, the user
+   decides. It is set before step 1, so the analysis and the change use the same code.

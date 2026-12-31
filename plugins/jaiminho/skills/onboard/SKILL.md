@@ -293,8 +293,9 @@ and leave the file for the user; never delete or revert anything in the project.
 Collect what passes 1 and 2 could not settle: the pack's "Questions that cannot be detected", then
 these Workflow options, each with a default derived from the repository (a row of an older
 adapter that is not in this list, such as `Max tickets in parallel`, is dropped in refresh mode,
-with a changelog note; the optional rows `Push and open the PR`, `Trivial path` and `Largest size
-without asking` are not in this list and are never dropped):
+with a changelog note; the optional rows `Push and open the PR`, `Trivial path` and `Smallest size
+without asking`, or its older name `Largest size without asking`, are not in this list and are never
+dropped):
 
 | Option | Default |
 |---|---|
@@ -310,7 +311,7 @@ pastes into the tracker; the workflow never posts it and never writes to a track
 you ask the question.
 
 Never ask about, and never write, the optional rows `Push and open the PR` (default `no`), `Trivial
-path` (default `yes`) and `Largest size without asking` (default `trivial`): absent, they mean
+path` (default `yes`) and `Smallest size without asking` (default `trivial`): absent, they mean
 their defaults, and a new adapter
 leaves them out. In refresh mode, copy them unchanged when they exist (a `user` row, like every
 `user` row, character for character).
