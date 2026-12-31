@@ -25,7 +25,8 @@ three forms:
   `## Evidence` table, `| ID | Kind | Source | Result |`: Kind `file` (Source `path:line`),
   `cmd` (the exact command), `http` (the URL), `browser` (URL, measured viewport, state) or
   `tool` (the tool call); Result the output lines that prove it, or the `evidence/` file. A row
-  is what you ran or read in this run, never what you remember or read in another ticket.
+  is what you ran or read in this run, never what you remember or read in another ticket
+  or in an earlier round of this one.
 - **Inferred**: in the section `Inferred, not verified`, starting with `Inferred:`, with the
   test that would prove it; `Not verified:` for a check that could not run, and why.
 - **Quoted**: ticket, tracker or user text as a `>` quote or in double quotes, with its source.

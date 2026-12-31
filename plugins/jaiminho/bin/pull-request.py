@@ -7,9 +7,9 @@ Usage:
 
 document  04-implementation-report.md, or 01-change.md on the trivial path. Its front matter gives
           `branch`, `commit` and `head`, the last commit of the ticket (`commit` when it is empty).
-find  Read-only. Prints pr=<url>|none, state=open|merged|none, contains_head=yes|no, head and
-      result=found|none: the open or merged pull request of `branch` (of any branch when the document
-      records none) that contains `head`, also after a squash or rebase merge.
+find  Read-only. Prints pr=<url>|none, state=open|merged|none, merge_commit=<hash>|none (of a merged one),
+      contains_head=yes|no, head and result=found|none: the open or merged pull request of `branch` (of any
+      branch when the document records none) that contains `head`, also after a squash or rebase merge.
 open  Pushes `head` to `branch` on origin, never forced, with the project's hooks, and opens the pull
       request into --base with the PR text (Title and Description of the 05-pr.md next to the document, or
       the PR section of 01-change.md), or reuses the open one, its text left alone. Safe to run again.
@@ -18,7 +18,8 @@ open  Pushes `head` to `branch` on origin, never forced, with the project's hook
       adapter; an unclear line is no) and the approval matches the document's text. Also refuses, unless a
       pull request already contains `head`, when a closed one does, the open one has another base, the
       local branch is not at `head`, it is --base or origin's default branch, origin is not the repository
-      gh works on (a fork), or the document does not record a commit that --base on origin lacks.
+      gh works on (a fork), or a commit that --base on origin lacks is neither recorded in the document nor
+      already in the open one (an earlier round of the ticket, for example).
 
 GitHub only, through gh. Exit 0 done, 2 usage, 3 refused (reason=...), 4 git or gh failed (reason=...),
 which never means that there is no pull request. Credentials in a message are removed.
@@ -74,25 +75,26 @@ def gh(top, *args, body='', after='', read=json.loads):
 
 
 def find_pr(top, page, branch, head):
-    """((url, state) of the open or merged pull request that contains head, or None; when it is None, the
-    pull requests of the branch, each with holds)."""
+    """((url, state, merge commit) of the open or merged pull request that contains head, or None; when it is
+    None, the pull requests of the branch, each with holds)."""
     host, owner, name = page.split('/')[2:5]
     path = 'repos/%s/%s/commits/%s/pulls?per_page=100' % (owner, name, head)
     for pr in gh(top, 'api', path, '--hostname', host):
         if (pr['state'] == 'open' or pr['merged_at']) and branch in ('', pr['head']['ref']):
-            return (pr['html_url'], 'open' if pr['state'] == 'open' else 'merged'), []
+            return (pr['html_url'], *(('open', '') if pr['state'] == 'open' else ('merged', pr['merge_commit_sha']))), []
     # GitHub leaves out of that answer the closed pull requests and the open ones from a fork.
     prs = gh(top, 'pr', 'list', '--repo', page, '--head', branch, '--state', 'all', '--json',
-                  'url,state,headRefOid,baseRefName,isCrossRepository,commits') if branch else []
+                  'url,state,headRefOid,baseRefName,isCrossRepository,commits,mergeCommit') if branch else []
     for pr in prs:
         pr['holds'] = head in [pr['headRefOid']] + [c['oid'] for c in pr['commits']]
         if pr['holds'] and pr['state'] != 'CLOSED':
-            return (pr['url'], pr['state'].lower()), []
+            return (pr['url'], pr['state'].lower(), (pr['mergeCommit'] or {}).get('oid')), []
     return None, prs
 
 
 def report(pr, head, result, pushed=''):
-    print('pr=%s\nstate=%s' % (pr or ('none', 'none')))
+    url, state, merge = pr or ('none', 'none', '')
+    print('pr=%s\nstate=%s\nmerge_commit=%s' % (url, state, merge or 'none'))
     print('contains_head=%s\nhead=%s%s\nresult=%s' % ('yes' if pr else 'no', head, pushed and '\npushed=' + pushed, result))
     return 0
 
@@ -164,6 +166,7 @@ def open_pr(doc, fm, sha, top, page, branch, commit, head, base):
     if p.returncode or known.returncode:
         stop(4, 'cannot compare with %s on origin: %s' % (base, (p.stderr + known.stderr).strip()))
     recorded = re.findall(r'(?m)^[0-9a-f]{40,}$', dc.section_text(dc.read(doc), COMMIT_SECTION)) + [commit, head]
+    recorded += [c['oid'] for c in mine['commits']] if mine else []
     others = [c for c in known.stdout.split() if c not in recorded]
     if others:
         stop(3, 'a push would publish commits the approval does not cover: %s. The user pushes and opens the PR' % ', '.join(others))
@@ -175,14 +178,14 @@ def open_pr(doc, fm, sha, top, page, branch, commit, head, base):
         if p.returncode != 0:
             stop(4, 'git push failed, no PR opened (never forced, no hook bypassed):\n%s' % (p.stdout + p.stderr).strip())
     if mine:
-        return report((mine['url'], 'open'), head, 'reused', pushed)
+        return report((mine['url'], 'open', ''), head, 'reused', pushed)
     again = ' (the branch is pushed; run this command again)'
     out = gh(top, 'pr', 'create', '--repo', page, '--head=' + branch, '--base=' + base, '--title=' + title,
              '--body-file', '-', body=body.strip() + '\n', after=again, read=str)
     url = re.findall(r'https?://\S+/pull/\d+', out)
     if not url:
         stop(4, 'gh pr create printed no URL' + again)
-    return report((url[-1], 'open'), head, 'opened', pushed)
+    return report((url[-1], 'open', ''), head, 'opened', pushed)
 
 
 def main():

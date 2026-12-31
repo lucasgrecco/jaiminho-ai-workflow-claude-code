@@ -72,18 +72,23 @@ pr      The PR text, checked against the commit --rev (default HEAD). Its words,
         belong in 05-pr.md, or a heading inside the text), pr_file (a file named that the commit does
         not change). Prints pr=ok|flagged. Exit 1 when flagged.
 chat    The four-line chat output of the workflow, before it is printed. Flags: chat_lines (not
-        four lines), rechecked_unknown (the second line names a J<n> that is not a row of that
-        document's "Judge verification" table; name checks as "<document number> J<n>", e.g.
-        "02 J1-J3"), rechecked_unnamed (the second line names no J<n> and is more than three
-        words, e.g. not "nothing"), trigger (as in claims; a sentence starting "Inferred:" or
-        "Not verified:", or naming a J<n> or [E<n>], is not flagged). Exit 1 when flagged.
+        four lines), chat_ticket (the first line does not start with the key and, in parentheses, the
+        round from 2 on and the size once recorded: "ABC-1 (round 2, small):"), rechecked_unknown (the
+        second line names a J<n> that is not a row of that document's "Judge verification" table; name
+        checks as "<document number> J<n>", e.g. "02 J1-J3"), rechecked_unnamed (the second line names no
+        J<n> and is more than three words, e.g. not "nothing"), trigger (as in claims; a sentence
+        starting "Inferred:" or "Not verified:", or naming a J<n> or [E<n>], is not flagged). Exit 1 when
+        flagged.
 size    Facts the judge uses to set a ticket's size (trivial, small, standard). It reports; the judge
         decides from the expected diff and its risk. Read from the ticket file: the title, Source of
         truth, User comments and any section whose heading starts with Requirement, Description or
         Acceptance criteria (HTML comments left out), plus --text (the tracker description and
-        acceptance criteria). Prints:
+        acceptance criteria). From round 2 on (`round` in the front matter) only the section "## Round <n>"
+        of the current round is read: the rest, --text included, belongs to the earlier rounds. Prints:
+          round=<n>          1 when the front matter has none
           requirement_text=yes|no     no: User comments, Requirement, Description, Acceptance
-                             criteria and --text hold no word; the workflow stops on it
+                             criteria and --text (from round 2 on, the round's section) hold no word; the
+                             workflow stops on it
           override_size      the Overrides line "Size: trivial|small|standard", or none
           recorded_size, recorded_set_by   the ticket front matter size and size_set_by, or none
           hints=<fact; ...>  what the text mentions, never a reason to refuse a class:
@@ -91,9 +96,25 @@ size    Facts the judge uses to set a ticket's size (trivial, small, standard). 
                              (colours, lengths, tag ids, `code`, quoted strings), from_to (a "from X
                              to Y" form), design_links, risk_words (SIZE_TRIGGERS below: migration,
                              schema, permission, composer, test ...) and vague_words (VAGUE below)
-        With --adapter, the Workflow options rows that bound the size, or their defaults when absent:
-          adapter_trivial_path=yes|no (default yes), adapter_largest_size=trivial|small|standard
-          (default trivial: the lightest class the judge may set without a ticket Override).
+        With --adapter:
+          allowed_sizes=<class,...>   every class the judge may set without the user. The Workflow options
+                             row "Smallest size without asking" (trivial when absent; its older name
+                             "Largest size without asking" is still read) names the lightest one, and
+                             "Trivial path: no" takes trivial out. The heavier wins when rows disagree.
+                             A line "<row>: <value>" in the ticket's Overrides replaces the adapter's row.
+                             Case and repeated spaces in the names do not matter.
+          adapter_problem=<sentence>   a row of the adapter with an invalid value, which forbids the most (every
+                             class but standard, or trivial for "Trivial path"), or with a near-miss name
+          override_problem=<sentence>  a line "<name>: <value>" of the ticket's Overrides with a near-miss
+                             name, or a right one with an invalid value. A near miss holds "trivial"; or
+                             "size" and a word of SIZE_BOUNDS (smallest, minimum, max ...); or it is "size"
+                             alone, in the plural or of the ticket. The size of something else is none
+                             (meant_size_row), nor is "Size (round <n>)". It never relaxes a row: it takes trivial out, and all but
+                             standard when it means the size row without a class
+          size_check=ok|not-allowed|none   not-allowed: the recorded size is not in allowed_sizes and is not
+                             the user's (size_set_by: user, or the Override names it). none: no size recorded
+          size_line=<text>   once a size is recorded, the line that a hook shows: "<KEY>[ (round <n>)]: size
+                             <class> (<judge|user>): <size_reason>." and each problem above
         With --diff (after the change), the working tree of --repo (default: the current directory)
         against --base (default HEAD), untracked files included:
           diff_files, diff_added, diff_deleted, diff_lines (added + deleted),
@@ -107,7 +128,7 @@ size    Facts the judge uses to set a ticket's size (trivial, small, standard). 
         or commas, after the ticket file):
           unexpected_files=<list|none>    changed files that --expect does not name
           trivial_diff=ok|unexpected|empty (empty: nothing changed).
-        Exit 0, or 2 on usage errors (a --diff outside a git repository included).
+        Exit 0, 3 on size_check=not-allowed, or 2 on usage errors (a --diff outside a git repository included).
 
 Read-only. Python 3 standard library only. Exit 2 on usage errors.
 """
@@ -199,6 +220,15 @@ def facts(path, with_evidence=False):
     return out + (len(WORD.findall(evidence)),) if with_evidence else out
 
 
+def approval_check(fm, sha):
+    """match, mismatch, missing or pending: the recorded approval against the hash of the body."""
+    if fm.get('approval') not in ('approved', 'rejected'):
+        return 'pending'
+    if not fm.get('approved_on') or not fm.get('approval_sha256'):
+        return 'missing'
+    return 'match' if fm['approval_sha256'] == sha else 'mismatch'
+
+
 def cmd_doc(args):
     ticket = None
     if '--ticket' in args:
@@ -211,21 +241,13 @@ def cmd_doc(args):
         usage('doc takes one document')
     fm, sha, words, ev_words = facts(args[0], with_evidence=True)
     f = fm or {}
-    approval, on, recorded = f.get('approval', ''), f.get('approved_on', ''), f.get('approval_sha256', '')
-    if approval in ('approved', 'rejected'):
-        if not on or not recorded:
-            check = 'missing'
-        else:
-            check = 'match' if recorded == sha else 'mismatch'
-    else:
-        check = 'pending'
     print('file=%s' % args[0])
     print('front_matter=%s' % ('yes' if fm is not None else 'no'))
     for key in ('status', 'approval', 'approved_on'):
         print('%s=%s' % (key, f.get(key, '')))
-    print('approval_sha256=%s' % recorded)
+    print('approval_sha256=%s' % f.get('approval_sha256', ''))
     print('body_sha256=%s' % sha)
-    print('approval_check=%s' % check)
+    print('approval_check=%s' % approval_check(f, sha))
     print('words=%d' % words)
     print('evidence_words=%d' % ev_words)
     if ticket is not None and f.get('ticket_sha256'):
@@ -678,6 +700,16 @@ def judge_rows(folder):
     return out
 
 
+def round_number(fm):
+    return int(fm['round']) if re.fullmatch(r'[1-9]\d*', fm.get('round', '')) else 1
+
+
+def ticket_label(key, number, size=''):
+    """How a chat line names the ticket: ABC-1, ABC-1 (small), ABC-1 (round 2) or ABC-1 (round 2, small)."""
+    known = ['round %d' % number] * (number > 1) + [size] * bool(size)
+    return key + (' (%s)' % ', '.join(known) if known else '')
+
+
 def cmd_chat(args):
     text = None
     if '--text' in args:
@@ -694,6 +726,12 @@ def cmd_chat(args):
     flags = []
     if len(lines) != 4:
         flags.append((0, 'chat_lines', 'the chat output is %d lines, expected 4' % len(lines)))
+    key = re.sub(r'^\d+-', '', os.path.basename(os.path.realpath(args[0])))
+    ticket = os.path.join(args[0], key + '.md')
+    fm = (split_front_matter(read(ticket))[0] or {}) if os.path.isfile(ticket) else {}
+    start = ticket_label(key, round_number(fm), fm.get('size')) + ':'
+    if not lines or not lines[0].startswith(start):
+        flags.append((1, 'chat_ticket', 'the first line starts "%s"' % start))
     known = judge_rows(args[0])
     if len(lines) >= 2:
         body = lines[1].split(':', 1)[1] if ':' in lines[1] else lines[1]
@@ -787,6 +825,16 @@ REQ_HEADING = re.compile(r'^## +(?:\d+\.\s*)?(User comments|Requirement|Descript
 SCAN_HEADING = re.compile(r'^## +(?:\d+\.\s*)?(User comments|Requirement|Description|Acceptance criteria|Source of truth)', re.I)
 SIZE_OVERRIDE_RE = re.compile(r'^\s*(?:[-*]\s+)?Size\s*:\s*(trivial|small|standard)\b', re.I | re.M)
 SIZE_CLASSES = ('trivial', 'small', 'standard')
+SIZE_OPTIONS = ('Smallest size without asking', 'Largest size without asking')  # one row; the second name is older
+SIZE_BOUNDS = {'smallest', 'largest', 'minimum', 'maximum', 'min', 'max', 'lightest', 'asking'}
+SIZE_FILLERS = {'size', 'sizes', 'ticket', 'class', 'the', 'this', 'of', 'for', 's', 'allowed', 'without'}
+SIZE_ROWS = {  # option in lower case -> its row, its values from the lightest
+    'trivial path': ('path', ('yes', 'no')),
+    'smallest size without asking': ('size', SIZE_CLASSES),
+    'largest size without asking': ('size', SIZE_CLASSES),
+}
+OVERRIDES = re.compile(r'^## +Overrides\b', re.I)
+OVERRIDE_LINE = re.compile(r'\s*(?:[-+]\s+)?([^:]+?)\s*:\s*(([\w-]*).*)')  # the value is the first word, as for Size
 
 
 def strip_comments(text):
@@ -817,8 +865,8 @@ def counted(regexes, text):
 
 
 def adapter_options(path):
-    """{option: value} from the Workflow options table of an adapter."""
-    opts, inside = {}, False
+    """[(option, value)] from the Workflow options table of an adapter."""
+    opts, inside = [], False
     for line in strip_comments(read(path)).split('\n'):
         if line.startswith('## '):
             inside = line[3:].strip() == 'Workflow options'
@@ -826,8 +874,103 @@ def adapter_options(path):
         if inside and line.strip().startswith('|'):
             cells = split_cells(line)
             if len(cells) >= 2 and not is_separator(line) and cells[0] != 'Option':
-                opts[cells[0]] = cells[1]
+                opts.append((cells[0], cells[1]))
     return opts
+
+
+def meant_size_row(name, value='', size=SIZE_OPTIONS[0]):
+    """The row that this name means but does not spell, or None. It holds "trivial"; or "size" and a word of
+    SIZE_BOUNDS; or it is "size" alone, in the plural or of the ticket (then the answer is `size`). None for a URL
+    and for the size of something else: in numbers ("Largest size: 1200px"), or with other words in the name and
+    no class as its value ("Maximum upload size: unlimited")."""
+    words = set(re.findall('[a-z]+', name.lower()))
+    if name == 'Trivial path' or name in SIZE_OPTIONS or value.startswith('//'):
+        return None
+    if 'trivial' in name.lower():
+        return 'Trivial path'
+    if not words & {'size', 'sizes'} or value[:1].isdigit():
+        return None
+    if words & SIZE_BOUNDS and re.match(r'\w*', value)[0].lower() in SIZE_CLASSES:
+        return SIZE_OPTIONS[0]
+    return None if words - SIZE_FILLERS - SIZE_BOUNDS else SIZE_OPTIONS[0] if words & SIZE_BOUNDS else size
+
+
+def size_overrides(body):
+    """([(option, value)] that set a row that bounds the size, [(line, the right form, the lightest class it
+    leaves)] that mean Size or such a row and do not set it), from the ticket's Overrides."""
+    rows, problems = [], []
+    for line in SIZE_OVERRIDE_RE.sub('', sections_matching(body, OVERRIDES)).split('\n'):
+        m = OVERRIDE_LINE.match(re.sub(r'[*`"]', '', line))  # bullets, bold and quotes
+        if not m:
+            continue
+        key, value = ' '.join(m[1].lower().split()), m[3].lower()
+        if key in SIZE_ROWS and value in SIZE_ROWS[key][1]:
+            rows.append((m[1], m[3]))
+            continue
+        right = meant_size_row(key, '' if key in SIZE_ROWS or key == 'size' else m[2], 'Size')
+        if right:
+            values = SIZE_CLASSES if right == 'Size' else SIZE_ROWS[right.lower()][1]
+            lightest = values.index(value) if value in values else 2 if right == SIZE_OPTIONS[0] else 1
+            problems.append((re.sub(r'^\s*[-*+]\s+', '', line).strip(), '%s: %s' % (right, ' | '.join(values)), max(1, lightest)))
+    return rows, problems
+
+
+def size_options(adapter, lines):
+    """[(option, value, its row when the name does not spell it, the row's values, place)] of the rows that bound
+    the size: each row from `lines`, the ticket's Overrides, else from the adapter's Workflow options."""
+    found = {}
+    for options, place in ((adapter_options(adapter), 'the adapter'), (lines, "the ticket's Overrides")):
+        here = {}
+        for option, value in options:
+            key = ' '.join(option.lower().split())
+            meant = None if key in SIZE_ROWS else meant_size_row(option, value)
+            row, values = SIZE_ROWS.get((meant or key).lower(), (None, ()))
+            here.setdefault(row, []).append((option, value, meant, values, place))
+        found.update(here)
+    found.pop(None, None)
+    return [option for row in found.values() for option in row]
+
+
+def allowed_sizes(adapter, body):
+    """(the classes the judge may set without the user, the rows that take one out, [(key, problem)])."""
+    lightest, rows, problems = 0, [], []
+    lines, wrong = size_overrides(body)
+    for option, value, meant, values, place in size_options(adapter, lines):
+        valid = value.lower() in values
+        at = max(values.index(value.lower()) if valid else len(values) - 1, 1 if meant else 0)
+        lightest = max(lightest, at)
+        if at:
+            rows.append('%s: %s, in %s' % (option, value, place))
+        if meant:
+            problems.append(('adapter_problem', 'the adapter\'s row "%s" has the wrong name: write "%s"' % (option, meant)))
+        elif not valid:
+            problems.append(('adapter_problem', 'the adapter\'s row "%s" says "%s", not %s: read as %s'
+                             % (option, value, ' | '.join(values), values[-1])))
+    for line, right, at in wrong:
+        lightest = max(lightest, at)
+        rows.append('"%s" in the ticket\'s Overrides, to be written "%s"' % (line, right))
+        problems.append(('override_problem', 'the Overrides line "%s" sets nothing: write "%s"' % (line, right)))
+    return SIZE_CLASSES[lightest:], rows, problems
+
+
+def size_decision(fm, body):
+    """(Override, recorded size, who set it) of a ticket file, each 'none' when missing."""
+    m = SIZE_OVERRIDE_RE.search(sections_matching(body, OVERRIDES))
+    return (m.group(1).lower() if m else 'none', fm.get('size') or 'none', fm.get('size_set_by') or 'none')
+
+
+def size_refused(size, decision, allowed):
+    """True when the adapter does not allow this class and it is not the user's decision."""
+    override, recorded, set_by = decision
+    return size not in allowed and override != size and (recorded, set_by) != (size, 'user')
+
+
+def size_line(ticket, fm, override, number, problems):
+    """The line that tells the user the recorded size, and every size option that could not be read."""
+    key, reason = os.path.splitext(os.path.basename(ticket))[0], fm.get('size_reason', '').rstrip('. ')
+    line = '%s: size %s (%s)%s.' % (ticket_label(key, number), fm['size'], 'user' if 'user' == fm.get('size_set_by')
+                                    or override == fm['size'] else 'judge', reason and ': ' + reason)
+    return ' '.join([line] + ['%s%s.' % (text[0].upper(), text[1:]) for _, text in problems])
 
 
 def covered(path, ignore):
@@ -910,10 +1053,14 @@ def cmd_size(args):
         usage("--expect names a path of --ignore, the user's untracked file: %s" % ', '.join(both))
     fm, body = split_front_matter(read(rest[0]))
     fm = fm or {}
-    title = fm.get('title', '')
-    req = sections_matching(body, REQ_HEADING)
+    number = round_number(fm)
     extra = opts['--text'] or ''
-    scan = '\n'.join((title, sections_matching(body, SCAN_HEADING), extra))
+    if number > 1:
+        extra = ''
+        scan = req = sections_matching(body, re.compile(r'^## +Round +%d\b' % number, re.I))
+    else:
+        req = sections_matching(body, REQ_HEADING)
+        scan = '\n'.join((fm.get('title', ''), sections_matching(body, SCAN_HEADING), extra))
     req_words = len(WORD.findall(req + '\n' + extra))
     design = len(DESIGN_RE.findall(scan))
     no_urls = URL_ANY.sub(' ', scan)
@@ -935,8 +1082,9 @@ def cmd_size(args):
     from_to = bool(FROM_TO_RE.search(no_urls))
     triggers = counted(SIZE_TRIGGER_RE, no_urls)
     vague = counted(VAGUE_RE, no_urls)
-    om = SIZE_OVERRIDE_RE.search(sections_matching(body, re.compile(r'^## +Overrides\b', re.I)))
-    override = om.group(1).lower() if om else 'none'
+    decision = size_decision(fm, body)
+    override, recorded, set_by = decision
+    refused = False
     rows, untracked = git_diff_facts(opts['--repo'] or '.', opts['--base'] or 'HEAD', ignore) if diff else ([], [])
     hints = ['requirement_words=%d' % req_words]
     for name, value in (('files', ','.join(files)), ('assets', ','.join(assets)), ('values', len(values)),
@@ -946,17 +1094,21 @@ def cmd_size(args):
         if value:
             hints.append('%s=%s' % (name, value))
     print('file=%s' % rest[0])
+    print('round=%d' % number)
     print('requirement_text=%s' % ('yes' if req_words else 'no'))
     print('override_size=%s' % override)
-    print('recorded_size=%s' % (fm.get('size') or 'none'))
-    print('recorded_set_by=%s' % (fm.get('size_set_by') or 'none'))
+    print('recorded_size=%s' % recorded)
+    print('recorded_set_by=%s' % set_by)
     print('hints=%s' % '; '.join(hints))
     if opts['--adapter']:
-        a = adapter_options(opts['--adapter'])
-        tp = a.get('Trivial path', '').strip().lower()
-        ls = a.get('Largest size without asking', '').strip().lower()
-        print('adapter_trivial_path=%s' % (tp if tp in ('yes', 'no') else 'yes'))
-        print('adapter_largest_size=%s' % (ls if ls in SIZE_CLASSES else 'trivial'))
+        allowed, _, problems = allowed_sizes(opts['--adapter'], body)
+        refused = recorded != 'none' and size_refused(recorded, decision, allowed)
+        print('allowed_sizes=%s' % ','.join(allowed))
+        for problem in problems:
+            print('%s=%s' % problem)
+        print('size_check=%s' % ('none' if recorded == 'none' else 'not-allowed' if refused else 'ok'))
+        if recorded != 'none':
+            print('size_line=%s' % size_line(rest[0], fm, override, number, problems))
     if diff:
         added = sum(r[1] for r in rows)
         deleted = sum(r[2] for r in rows)
@@ -971,7 +1123,7 @@ def cmd_size(args):
             unexpected = [r[0] for r in rows if r[0] not in expect]
             print('unexpected_files=%s' % (', '.join(unexpected) or 'none'))
             print('trivial_diff=%s' % ('empty' if not rows else 'unexpected' if unexpected else 'ok'))
-    return 0
+    return 3 if refused else 0
 
 
 def pr_text(path):

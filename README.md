@@ -5,7 +5,7 @@ one or both Claude Code profiles (`~/.claude` = work, `~/.claude_personal` = per
 
 | Plugin | Installed in | Contents |
 |---|---|---|
-| `jaiminho` | the profiles you choose at install | Skills `/jaiminho:workflow`, `:ticket`, `:onboard`, `:doctor`, `:golden-rule`, `:pragmatic-mode`, and `drupal-expert` (third-party, unchanged upstream copy; the model starts it on Drupal work). Agents `analyst`, `implementer`, `verifier`. A SessionStart preflight hook. MCP servers `playwright` (browser) and `figma` (design). |
+| `jaiminho` | the profiles you choose at install | Skills `/jaiminho:workflow`, `:ticket`, `:onboard`, `:doctor`, `:golden-rule`, `:pragmatic-mode`, and `drupal-expert` (third-party, unchanged upstream copy; the model starts it on Drupal work). Agents `analyst`, `implementer`, `verifier`. Two hooks: a preflight at session start, and one that shows the size of the ticket. MCP servers `playwright` (browser) and `figma` (design). |
 | `jaiminho-jira` | personal only, when that profile is installed | MCP server `jira` (tracker). The work profile reads Jira through its claude.ai Atlassian connector. |
 
 The build contract is `docs/contract.md`; the verified plugin mechanics are in `docs/plugin-mechanics.md`.
@@ -28,7 +28,8 @@ Then, in a Claude Code session inside a project:
 
 A typed `/jaiminho:workflow KEY` with no adapter or ticket file runs the onboarding and the ticket
 step inline first. Re-running it resumes from the first step whose document is missing, not final,
-or waiting for your answer. Figures from the pilot on small tickets: steps 1 to 3 take 6 to 9
+or waiting for your answer. A ticket that came back runs again with the same command and what
+came back (Reopened tickets, below). Figures from the pilot on small tickets: steps 1 to 3 take 6 to 9
 minutes and about 2 to 3 dollars; onboarding a Drupal multisite takes 5 to 8 minutes and 2 to 3
 dollars. A trivial ticket takes about 1.4 minutes and 0.9 to 1 dollar to its approval gate (one run
 on one file, one on three), and about 40 seconds and 0.5 dollars after you approve (one run). Subagents run on Opus at xhigh effort, medium
@@ -258,13 +259,44 @@ name the command that resumes the wait. The script reads through `gh` or `glab` 
 the review is posted, 3 when its time runs out, 4 when neither CLI is installed. This is the one
 wait the workflow allows; it never waits on a subagent.
 
+### Reopened tickets
+
+You decide that a ticket is reopened: neither the tracker nor the ticket's own `status` opens or prevents a
+round. Run it again and say so, in any language:
+
+```
+/jaiminho:workflow ABC-123 reopened: the footer link still opens in a new tab
+```
+
+This works on every ticket: also one stopped for good (rejected, or its trivial change failed), an older one or an
+empty folder. The earlier round is archived unchanged in `<ticket folder>/round-1/`, even when it was still in
+progress, the ticket leaves `DONE/`, and round 2 covers only what came back, from its own size to its own gates. Any
+number of rounds works the same way. A `Size:` Override of the earlier round no longer applies; a new one does.
+
+- Only "reopened": what to do is read from the newer tracker comments, or asked.
+- The same command again resumes round 2, or a later one, until that round is delivered or stopped for good; then it
+  opens the next one. Other words that say "reopened" open the next one at once, or join a round that has no document
+  yet.
+- Text that does not say "reopened" opens a round too on a delivered ticket: finished, older than this workflow, or,
+  with nothing pending, its commit recorded or approved with no file changed. Before any step document exists it is
+  the request itself. Otherwise, also on a ticket stopped for good, the session asks: a new round, or a change to this
+  one; an unattended one stops and names both commands. Text that is already in the ticket file counts as no text, and
+  the stop says so, unless the ticket is finished or stopped for good. `new-round.py --help` has the exact rule.
+- No text: on a finished ticket the session asks whether to open the round and shows what the tracker has; an
+  unattended one opens nothing and names this command. Any other ticket resumes.
+
+When the earlier PR is merged, the round gets a new branch `<branch>-r2` and a new PR; when it is still open, the
+same branch and PR, whose text you update. When no commit is recorded, the session asks where the earlier work is.
+Uncommitted work is never touched: the session stops and names the files.
+
 ### Sizes
 
 Before the first brief the judge takes a short read-only look at the code (at most 6 calls),
 estimates the diff and classifies the ticket by that diff and its risk, never by the length or the
 wording of the ticket. `doc-check.py size` lists what the text mentions as hints only. The class,
-its reason and who set it are recorded in the ticket file and printed as the first chat line:
-`<KEY>: size <class> (<judge | user>): <reason>. Expected: <n> files, ~<n> lines.` Overrule it with
+its reason and who set it are recorded in the ticket file, and a hook shows them, in the line that
+`doc-check.py size` writes: `ABC-123: size small (judge): one template condition.` Every stop and
+gate question names the class too: `ABC-123 (round 2, small): stopped at step 3 gate.` Overrule it with
 one word at any stop, or with an Overrides line `Size: trivial|small|standard` in the ticket; the
 judge never changes a class you set.
 
@@ -277,12 +309,18 @@ judge never changes a class you set.
 In doubt the judge takes the lighter class, and the real diff escalates it: an unexpected change, a
 failed check, a target that is not what the ticket says or a risk moves trivial to small, keeping its
 evidence; a risk moves small to standard. A standard ticket whose risk is not confirmed goes down to
-small before the plan gate, unless the adapter's `Largest size without asking` forbids it.
+small before the plan gate, unless the adapter's `Smallest size without asking` forbids it.
 
 Two optional Workflow options rows of the adapter control it: `Trivial path` (`yes` by default;
-`no` turns the short path off) and `Largest size without asking` (`trivial` by default; `small` or
-`standard` is the lightest class the judge may set without an Override). Onboarding never asks for
-them; a missing row means the default. Tickets written before sizes existed run as before.
+`no` turns the short path off) and `Smallest size without asking` (`trivial` by default; `small` or
+`standard` is the lightest class the judge may set without you; the older name `Largest size without
+asking` is still read). The same line in a ticket's Overrides wins for that ticket. `doc-check.py size`
+turns them into the list of classes the judge may set and fails on a recorded class outside it;
+`commit-approved.py` refuses the first commit of a trivial change they do not allow, unless the class is
+yours. A line or row that means one of them under another name (`Trivial: no`, `Minimum size: small`,
+`Ticket size: small`) is reported with the right form, in the size line too, and trivial is not taken
+until it is corrected or you say so; `adapter-lint.py` rejects such a row. Onboarding never asks for them; a
+missing row means the default. Tickets written before sizes existed run as before.
 
 ## Troubleshooting
 
@@ -306,6 +344,7 @@ repository with a plans dir and a check fails, and then at most three lines.
 | `npx: not found` in IDE or background sessions | figma and jira start through `bin/with-secrets`: set `JAIMINHO_EXTRA_PATH` in the secrets file to the directory that holds `npx` (several: separate them with `:`). playwright does not use the wrapper: Claude Code starts its exact `npx @playwright/mcp@latest ...` command, which must stay identical for the de-duplication against project copies, so `JAIMINHO_EXTRA_PATH` does not reach it. Make `npx` visible to the process that launches Claude Code: start the IDE or daemon from a login shell, or add the Node `bin` directory to `PATH` in the file your desktop session reads (for example `~/.profile`), then restart it. |
 | Warning `--vision option is deprecated` from playwright | Expected. The plugin uses exactly `npx @playwright/mcp@latest --headless --vision --isolated` so that projects defining the same command de-duplicate against it. |
 | Ticket stays at `status: pr`, "stopped at PR" | No open or merged PR of the ticket branch contains the ticket's last commit, or `gh` could not say; the message gives the reason. Push the branch, review fixes included, open the PR and run `/jaiminho:workflow <KEY>` again. For a branch rebased by hand or a host other than GitHub, give the PR's URL in the session. |
+| "stopped before step 1" in an unattended run with text after the key | Work is in progress or stopped for good, and the text did not say that the ticket is reopened, so it was not used. For a new round, run it again with `reopened: <what came back>`. For a change to the round in progress, run the same command in an interactive session: it asks, and takes the change at the right gate. |
 | Session stopped waiting for the automated review | The wait budget (10 minutes by default) ran out before the bot posted its review; `05-pr.md` records the minutes waited and the last state seen. Run `/jaiminho:workflow <KEY>` again once the bot has posted (or right away, to wait again with a full budget). To wait longer, raise `Max wait for automated PR review` in the adapter or in the ticket's Overrides. Exit 4 from `wait-review.sh`: install and log in to `gh` (GitHub) or `glab` (GitLab). |
 | `mcp.plaintext-credential`, `mcp.server-log-credential` | A project `.mcp.json` holds a token in plain text, or a project server writes it to a debug log. Move the token to the secrets file, delete the log, rotate the token. |
 
@@ -334,7 +373,7 @@ earlier manual analysis.
 plugins/jaiminho/                 skills, agents, hooks, MCP servers, templates, stack packs
 plugins/jaiminho/bin/             scripts the skills, the doctor and the hook share: plans-dir.sh,
                                   exclude-plans-dir.sh, adapter-lint.py, doc-check.py, commit-approved.py,
-                                  pull-request.py, doctor.sh/doctor.py, probe.sh,
+                                  pull-request.py, new-round.py, doctor.sh/doctor.py, probe.sh,
                                   wait-review.sh/wait-review.py, with-secrets, setup-stub.cjs
 plugins/jaiminho-jira/            Jira MCP server, bin/jira-launch.cjs, bin/with-secrets and
                                   bin/setup-stub.cjs (identical copies)

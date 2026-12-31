@@ -1,5 +1,5 @@
 {
-  "description": "jaiminho: fast preflight at session start; silent unless an onboarded repository fails a check",
+  "description": "jaiminho: fast preflight at session start, silent unless an onboarded repository fails a check; the ticket's size line, shown to the user after doc-check size",
   "hooks": {
     "SessionStart": [
       {
@@ -8,6 +8,19 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\"",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(python3 *doc-check.py size *)",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/show-size.py\"",
+            "timeout": 5
           }
         ]
       }

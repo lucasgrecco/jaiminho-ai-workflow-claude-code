@@ -107,9 +107,10 @@ A "|" inside a cell is written "\|".
      pushes the ticket branch and opens its pull request (GitHub, through gh), never forced.
      Two optional rows bound the size the workflow sets for a ticket; absent, they mean the default:
        Trivial path: yes | no (default yes). no: the workflow never takes the trivial path on its own.
-       Largest size without asking: trivial | small | standard (default trivial). The lightest class the
+       Smallest size without asking: trivial | small | standard (default trivial). The lightest class the
          workflow may set by itself: small means trivial only when the user says so (the ticket's Overrides
          "Size: trivial", or one word in the chat); standard means every ticket is standard unless they do.
+         The older name of this row, "Largest size without asking", is still read.
      Max wait for automated PR review: whole minutes the workflow waits, polling, for the automated reviewer
      once the PR is open (1 to 1440). Without this row the budget is 10. A ticket's Overrides may say
      "Max wait for automated PR review: <minutes>". -->

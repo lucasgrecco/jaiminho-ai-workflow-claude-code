@@ -1,7 +1,7 @@
 ---
 name: workflow
-description: Run the jaiminho ticket workflow for one ticket. Functional analysis, technical plan, user approval, implementation with tests and independent verification, user approval, commit, PR text. The session is the judge: it delegates the analysis, implementation and verification to the jaiminho subagents, and commits and writes the PR text itself. Resumes from the documents already in the ticket folder. Run as /jaiminho:workflow <KEY>.
-argument-hint: "<KEY>"
+description: Run the jaiminho ticket workflow for one ticket. Functional analysis, technical plan, user approval, implementation with tests and independent verification, user approval, commit, PR text. The session is the judge: it delegates the analysis, implementation and verification to the jaiminho subagents, and commits and writes the PR text itself. Resumes from the documents already in the ticket folder; a ticket that the user says came back (a QA return, a reopened issue) runs as a new round. Run as /jaiminho:workflow <KEY> [what came back].
+argument-hint: "<KEY> [what came back]"
 disable-model-invocation: true
 allowed-tools:
   - Read(/${CLAUDE_PLUGIN_ROOT}/**)
@@ -16,6 +16,7 @@ allowed-tools:
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/doc-check.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/commit-approved.py *)
   - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/pull-request.py *)
+  - Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/new-round.py *)
   - Bash(bash ${CLAUDE_PLUGIN_ROOT}/bin/wait-review.sh *)
   - Edit(//**/.ai_plans/**)
   - Edit(//**/.ai_plan/**)
@@ -30,9 +31,9 @@ return against evidence, keep the ticket's bookkeeping, and hold the approval ga
 not analyse, implement or review yourself. After the implementation gate you commit, write the
 short PR text and see that its PR exists (`steps.md`, from step 6), through scripts only.
 
-The first text you write in a run is the size line (section 1, item 8), or the stop of section 6
-when the run stops earlier. Before it, only tool calls (an onboarding or ticket procedure run
-inline keeps its own questions): no progress line, no plan of what comes next.
+The first text you write in a run is a question to the user or a stop (section 6). Before it, only
+tool calls (an onboarding or ticket procedure run inline keeps its own questions): no progress line,
+no plan of what comes next. The size line reaches the user through a hook (section 1, item 8).
 
 Files next to this skill, read on demand with the Read tool:
 
@@ -43,7 +44,8 @@ Files next to this skill, read on demand with the Read tool:
   caps of every document in the ticket folder.
 - `${CLAUDE_PLUGIN_ROOT}/skills/workflow/trivial.md`: the whole trivial path (procedure,
   briefs, checks, `01-change.md`). A trivial ticket needs it, the golden-rule block of `briefs.md`
-  and, after its PR text, `steps.md` from "The PR" on and the `05-pr.md` outline of `documents.md`.
+  (from round 2 on also its round block) and, after its PR text, `steps.md` from "The PR" on and the
+  `05-pr.md` outline of `documents.md`.
 - `${CLAUDE_PLUGIN_ROOT}/references/regression-guardrails.md`: lessons applied at step 4.
 
 Files you Read from the plugin are not expanded: in them, `CLAUDE_PLUGIN_ROOT` written inside
@@ -59,13 +61,17 @@ Before anything else in every run, the key check included, Read
 (rule 1), and every brief carries its text verbatim (`briefs.md`, golden-rule block), whatever
 the ticket names. If the file cannot be read, stop before step 1 and say so.
 
-## 0. The key
+## 0. The key, and what came back
 
-The argument, trimmed, is the key. It must match `^[A-Z][A-Z0-9]+-[A-Za-z0-9][A-Za-z0-9-]*$`
+The first word of the argument is the key. It must match `^[A-Z][A-Z0-9]+-[A-Za-z0-9][A-Za-z0-9-]*$`
 (`ABC-123`, `NT-footer-spacing`). Anything else, an empty argument included, stops here before
 any command (the Read of the golden rule is not a command): reply with the template of section
 6, `<argument>: stopped before step 1.` and the
 reason (`a key looks like ABC-123 or NT-<slug>`). Never guess a key from the branch.
+
+The rest, if any, is the user's text, kept verbatim: what came back, or only that the ticket is
+reopened. Section 1, item 6, says what happens to it; it is never dropped silently. A rest that is only
+another key stops here too: one ticket per run.
 
 ## 1. Locate everything
 
@@ -90,38 +96,67 @@ Run each command on its own, not chained.
    procedure stops (a tracked plans dir, say), stop with its line.
 3. **Layout**: the adapter's front matter `layout` (`flat` by default).
 4. **Ticket folder**: flat `<plans_dir>/<KEY>/`. Board: the folder named `<KEY>` or
-   `<digits>-<KEY>` under `TODO/`, `IN-PROGRESS/` or `DONE/`.
+   `<digits>-<KEY>` under `TODO/`, `IN-PROGRESS/` or `DONE/`. When it exists, run `python3
+   ${CLAUDE_PLUGIN_ROOT}/bin/new-round.py check <ticket folder>` now, before anything is written in it. With text
+   after the key, add `--text '<the text>'`, on one line and without its quote marks (the comparison ignores both),
+   then `--reopened` when it says, in any language, that the ticket is reopened, came back or was returned.
+   `interrupted=yes`: opening a round was cut short. Run `open <ticket folder>` of the same script, which completes
+   it, then the same `check` on the folder it prints.
 5. **Ticket file**: `<ticket folder>/<KEY>.md`. If it does not exist, read
-   `${CLAUDE_PLUGIN_ROOT}/skills/ticket/SKILL.md` and follow that procedure with `<KEY>` as
-   its argument, skipping its chat report, then continue here with the folder it wrote. If
-   that procedure stops, stop with its line.
+   `${CLAUDE_PLUGIN_ROOT}/skills/ticket/SKILL.md` and follow that procedure with `<KEY>` and the
+   user's text as its argument, skipping its chat report, then continue here with the folder it
+   wrote. On `action=ask` leave the text out, and do not ask for User comments: item 6 says where it goes. If that
+   procedure stops, stop with its line.
 6. Read the ticket file, then the adapter. The ticket's Overrides win over the adapter's
    Workflow options for this ticket. The work happens in ROOT (or in the ticket's worktree,
    step 4 of `steps.md`); the documents always go in the ticket folder under `plans_dir`.
+   A finished ticket (`finished=yes`) without text goes to row 1 of section 2 now; items 7 and 8 run only once a
+   round is open. **Text after the key**: `action=` of item 4 decides; the tracker has no say. With no folder before
+   item 5 there is none: it is `new-round` when the words say reopened, else `request`.
+   - `new-round`: row 1, with no question about it.
+   - `repeated`: the ticket file holds these words already. Go on as without text; the stop says so and names
+     `/jaiminho:workflow <KEY> reopened: <what came back>` as the way to a new round.
+   - `add`: New round, part 2 (`steps.md`), with these words; then go on.
+   - `request`: quote the words in the ticket file (User comments; from round 2 on, `## Round <n>`), unless item 5 just
+     did, and go on.
+   - `ask`: unattended, stop before any step (section 6) and say that the text was not used; "Needed from you" gives
+     both commands, `/jaiminho:workflow <KEY> reopened: <the words>` for a new round, or the same command in an
+     interactive session for a change to this one. Attended: ask which, once. A change is quoted as for `request` while
+     no `01` or `01-change.md` is final. Later it is the user's request for changes at the next gate, or at the
+     implementation gate when that one is passed. A ticket stopped for good (rejected, or `01-change.md` `failed`) also
+     gets it in the ticket file, which starts it again.
 7. **Requirement text.** Collect the tracker issue now (`steps.md`, Common). The ticket has
    requirement text when at least one of these holds: the tracker returned the issue with a
    description or acceptance criteria; the ticket's User comments hold text (template comments
    do not count); its Source of truth names a document or design that states the requirement.
+   **From round 2 on** (`round` in the front matter) the requirement is the section `## Round <n>`
+   alone: the tracker description and the earlier sections are context. No such section, or one that
+   only says that the ticket is reopened: nothing said yet what to do; go to New round, part 2 (`steps.md`).
    A title that only repeats the key, a branch name, a commit subject and file names are not
    requirement text. Without requirement text, and with no `01` in the folder, stop before
    step 1 (section 6): say that the ticket states no requirement and that the user adds one
-   under User comments, or makes the tracker readable, and runs the workflow again. Never
-   infer a requirement.
+   under User comments (from round 2 on, under `## Round <n>`), or makes the tracker readable, and
+   runs the workflow again. Never infer a requirement.
 8. **Size** (step zero, rule 11): `trivial`, `small` or `standard`, set before the first brief in
    the ticket file's front matter: `size`, `size_reason`, `size_set_by` (`judge` or `user`). Run
    `doc-check size <ticket file> --adapter <adapter>`, adding `--text "<tracker description and
-   acceptance criteria>"` when the tracker returned them. The first rule that applies decides:
+   acceptance criteria>"` when the tracker returned them, in round 1 only. From round 2 on, with no
+   `01` or `01-change.md` yet, New round, part 3 (`steps.md`, branch and base) runs first, and the look
+   below is in the work directory it gives; the size is set again from what came back (an earlier
+   round's Override reads `Size (round <n>):` and no longer applies). `allowed_sizes=` lists every class
+   you may set, by the adapter's rows or the ticket's Overrides lines of the same names; only the user goes
+   outside it. The first rule that applies decides:
    1. The Overrides line `Size: <class>` (`override_size`): that class, `size_set_by: user`.
       Exception: `Size: trivial` on a ticket whose `01-change.md` says `status: escalated` applies
       only when `doc-check doc <01-change.md> --ticket <ticket file>` prints
       `ticket_check=mismatch` (the user edited the ticket since).
-   2. `size` already recorded: keep it.
+   2. `size` already recorded: keep it, unless the command printed `size_check=not-allowed`.
    3. The folder already holds a step document (`01-functional-analysis.md` to `05-pr.md`): a
-      legacy ticket, `small` or `standard` by the classes below, never `trivial`.
+      legacy ticket, `small` or `standard`, from `allowed_sizes`, by the classes below, never `trivial`.
    4. Your own look: at most 6 read-only calls in the project (grep, Read, `git ls-files`,
       `doc-check size` included) to find the target and estimate files and lines. It is not an
-      analysis and writes no document. Then the lightest class that fits, never lighter than
-      `adapter_largest_size`, and not `trivial` when `adapter_trivial_path=no`:
+      analysis and writes no document. Then the lightest class that fits; when `allowed_sizes` does not
+      list it, the next one it lists:
       - `trivial`: a mechanical change (CSS, copy, a configuration value, redirects or metadata
         held in repository files), whatever the number of files. You found the target; the ticket
         states the result, or its source does (a list, a spreadsheet, a design value); reverting
@@ -131,24 +166,29 @@ Run each command on its own, not chained.
         plan gate. So is a ticket with no repository change (a check, a package, a question).
       - `standard`: only with a named risk: architecture, a data or schema migration, access or
         security, a new or upgraded dependency, or a choice that changes architecture, a contract
-        other code depends on, or data. `size_reason` names it (or the adapter row that forces the
-        class).
+        other code depends on, or data. `size_reason` names it (or the row that forces the class).
 
    The expected diff and its risk decide, never the ticket's length, wording or file count. Several
    files, a design link, no file named or a word such as "test" are not risks: `hints=` only says
-   where to look. In doubt, take the lighter class; the real diff escalates it.
+   where to look. In doubt, take the lighter allowed class; the real diff escalates it.
 
-   Print one line, the first text of the run, and write the three keys: `<KEY>: size <class>
-   (<judge | user>): <reason>. Expected: <n> files, ~<n> lines.` The reason states what the look
-   showed or quotes the Override line. "Expected" comes from the look; without one, on a resume
-   for example (the line then comes from the front matter), leave it out.
+   Write the three keys; the reason states what the look showed, quotes the Override line, or names the row
+   that forces the class. Then run the same command again. On every path, a resume included, this item ends
+   only at `size_check=ok`. On `size_check=not-allowed` (exit 3), before anything else, change the class to the
+   lightest of `allowed_sizes`, `size_set_by: judge`. On the trivial path with a `01-change.md`, that is
+   its Escalation (`trivial.md`), never a restart; only when that document already records its `commit`
+   does the class stay, and its review fixes are committed as usual.
 
-   **Changing the class**: rewrite the three keys and print the line again.
+   **The size line.** That last run prints `size_line=`: the class, its reason and a size option that could not be
+   read. A hook of this plugin shows it to the user, on a resume too: do not repeat it. But whatever the hook showed,
+   tell every `override_problem=` or `adapter_problem=` at the next stop, in "Needed from you", or gate question.
+
+   **Changing the class**: rewrite the three keys and run the command again; the hook shows the new line.
    - Up: `trivial` to `small` as `trivial.md` (Escalation) says; `small` to `standard` when a risk
      above appears.
    - Down: `standard` to `small`, once, after step 1 or step 2 and before gate 3, when no risk is
-     confirmed, never below `adapter_largest_size`. Never to `trivial` once
-     `01-functional-analysis.md` exists.
+     confirmed and `allowed_sizes` lists `small`. Never to `trivial` once `01-functional-analysis.md`
+     exists.
    - The user overrules you with one word, at any stop or in any message: record it with
      `size_set_by: user` and correct a `Size:` Override that says otherwise. Never ask for it.
      Leaving `trivial` while `01-change.md` is not escalated is an escalation.
@@ -165,7 +205,7 @@ before.
 
 | # | Condition | Run |
 |---|---|---|
-| 1 | Ticket in `DONE/`, or ticket `status: done` | Nothing. Report that the ticket is done. |
+| 1 | Finished: ticket in `DONE/`, or ticket `status: done`; or the text after the key opens a round (section 1, item 6) | New round (`steps.md`): it opens one, or reports that the ticket is done |
 | 2 | `02`, `04` or `01-change.md` has `approval: rejected`, with neither `approval_check=mismatch` nor `ticket_check=mismatch` | Stop. Ticket `status: rejected`. Report the rejection and its date; say that editing the ticket or that document reopens it. Never ask again. |
 | 3 | `02`, `04` or `01-change.md` has `approval: rejected` and a `mismatch` (the user edited the document or the ticket since) | Reopen: set `approval: pending`, empty `approved_on`, `approval_sha256` and `ticket_sha256`, say what changed, then go on with this table. |
 | 3a | `size: trivial`, `01-change.md` `status: failed`, `ticket_check=match` | Stop again, "trivial change failed", with its reason and no implementer call, until the user answers: `small` escalates; `trivial`, or an edited ticket, runs row 4a |
@@ -277,8 +317,8 @@ approval is recorded (section 2), every later session resumes after the gate wit
 again. A gate without a recorded approval is handled like this:
 
 - **Attended** means the `AskUserQuestion` tool is in your tool list. Re-check the step's
-  key evidence first, then ask with `AskUserQuestion` in at most ten lines: what will be
-  done, the decisions that need the user, the open questions; options approve, request
+  key evidence first, then ask with `AskUserQuestion` in at most ten lines, the question starting as the
+  first line of a stop does (`<KEY> (<size>): `, section 6): what will be done, the decisions that need the user, the open questions; options approve, request
   changes, reject. Record the answer: front matter `approval` and `approved_on` (the date of
   the answer), the user's words verbatim in the Approval section, then run `doc-check doc` on
   the document and write its `body_sha256` as `approval_sha256` (for a rejection also the
@@ -318,8 +358,8 @@ again. A gate without a recorded approval is handled like this:
 5. **Language.** Code, comments, commit messages and PR text are in English. The plan
    documents follow the adapter option "Language of the plan documents". Chat follows the
    user's language.
-6. **Brevity in chat.** The size line and section 6 are the whole chat output. Detail goes in the
-   documents.
+6. **Brevity in chat.** Section 6 is the whole chat output; the size line comes from a hook. Detail
+   goes in the documents.
 7. **Verification uses the adapter.** Only Run and verify rows with Status `proven` count as
    verification. A new command is written as `proven` only when the project's own configuration
    supports it (a manifest script, a config file, a CI step; not a tool that happens to be
@@ -366,12 +406,13 @@ chat output is exactly these four lines, in the user's language: no preamble, no
 before or after them, no tables, no extra bullets. Steps are numbered 1 to 7 only; the wait
 for the automated PR review is named "automated review", never a step number, and its stop
 names the resume command, `/jaiminho:workflow <KEY>`, in "Needed from you", as "stopped at PR"
-does. The trivial path has no step numbers: its stops are "stopped at trivial gate", "rejected at trivial gate" and
-"trivial change failed". The size line printed before the first brief is not part of these
-four lines.
+does. The first line names the size once it is recorded, `<KEY> (small):`, and the round from 2 on,
+`<KEY> (round 2, small):` or, with no size yet, `<KEY> (round 2):`. The trivial path has no step
+numbers: its stops are "stopped at trivial gate", "rejected at trivial gate" and "trivial change
+failed". The size line that the hook shows is not one of these four lines.
 
 ```
-<KEY>: <stopped before step 1 | stopped at step N gate | stopped at trivial gate | stopped at PR | stopped at automated review | rejected at step N | rejected at trivial gate | step N failed | trivial change failed | done>. <one-sentence result>
+<KEY> (<size>): <stopped before step 1 | stopped at step N gate | stopped at trivial gate | stopped at PR | stopped at automated review | rejected at step N | rejected at trivial gate | step N failed | trivial change failed | done>. <one-sentence result>
 Re-checked: <document number and J ids, then a few words each, e.g. "01 J1-J3, 02 J1-J4: quote, stats.py:6, unit tests", or "nothing">
 Needed from you: <the decisions or answers, one line, or "nothing">
 Documents: <ticket folder path, or "none">

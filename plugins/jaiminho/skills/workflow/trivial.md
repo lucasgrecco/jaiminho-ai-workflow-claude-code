@@ -21,9 +21,11 @@ Before the brief, each command on its own:
 - Branch, named as the adapter's Branch naming says. Worktree per ticket `yes`: the adapter's
   proven worktree command, otherwise `git worktree add -b <branch> ../<repo>--<KEY> <default
   branch>`. `no`: `git switch -c <branch>` in ROOT, unless the current branch already is the ticket
-  branch. Base: `git rev-parse HEAD` there.
+  branch. Base: `git rev-parse HEAD` there. From round 2 on, all three come from `steps.md`, New round,
+  part 3.
 - Read only the section "Golden-rule block" of `${CLAUDE_PLUGIN_ROOT}/skills/workflow/briefs.md`
-  (from its heading to the next `## `, with offset and limit). It goes first in the brief, filled.
+  (from its heading to the next `## `, with offset and limit). It goes first in the brief, filled. From
+  round 2 on, also the section "Round block" after it.
 
 **Brief "Implementer, trivial"**: one Agent call with `subagent_type: jaiminho:implementer`,
 `run_in_background: false` and `effort: medium` (the only brief that passes `effort`). The expected
@@ -32,6 +34,7 @@ resume, take the same look now. A revision after `changes-requested` is the same
 
 ```
 {{golden-rule block}}
+{{round block, from round 2 on}}
 
 Ticket: {{KEY}}, {{title}}. Size: trivial ({{reason}}).
 Ticket folder: {{absolute path}}. Date: {{YYYY-MM-DD}}. Language of the documents: {{adapter option}}
@@ -97,11 +100,12 @@ content you verified and the user approves). Ticket `status: implementation-appr
 As SKILL.md section 4, on `01-change.md`: say what changes (files, before, after) with `[J1, J2]`
 and, with "Push and open the PR" on, that approving also pushes the branch and opens the PR.
 
-- Attended: ask in at most six lines; options approve, request changes, reject. Record
+- Attended: ask in at most six lines, the first starting `<KEY> (trivial): ` (SKILL.md section 6);
+  options approve, request changes, reject. Record
   `approval`, `approved_on`, the user's words verbatim, and `approval_sha256` (`body_sha256` of
   `doc-check doc`).
 - Unattended: write what is to be approved in the Approval section, keep `approval: pending`, and
-  stop: `<KEY>: stopped at trivial gate.`
+  stop: `<KEY> (trivial): stopped at trivial gate.`
 - `changes-requested`: the Change part again with the user's requests; `approval: pending`, with
   `approved_on`, `approval_sha256` and `tree_sha256` empty; then this gate again.
 - `rejected`, on a review fix (`State: fixes pending`): `steps.md`, Fixes pending, part 3. Otherwise
@@ -135,11 +139,11 @@ Row 4d (commit recorded, no PR section): parts 2 and 3 only. Ticket `status: pr`
 `## Automated review` section of `01-change.md`. Then Close; the stop names `01-change.md` and the
 commit hash.
 
-## Escalation (to small, one way)
+## Escalation (to small, or the next class of `allowed_sizes`; one way)
 
 When the implementer reports `Escalate: <reason>`, J1 shows an unexpected file that is not the same
-mechanical change or another value than the ticket's, J2 fails, a risk appears, or the user moves
-the ticket off `trivial`:
+mechanical change or another value than the ticket's, J2 fails, a risk appears, `doc-check size`
+prints `size_check=not-allowed` before the commit, or the user moves the ticket off `trivial`:
 
 1. When the work directory still shows the attempt's changes, one blocking call "Implementer,
    trivial restore": the golden-rule block, the work directory and the exact files to
@@ -147,10 +151,12 @@ the ticket off `trivial`:
 2. A class the user set stays: `01-change.md` `status: failed` with `ticket_sha256` as below, and
    stop, "trivial change failed", with the reason; "Needed from you" is the word `small` or an edited
    ticket (resume row 3a). Otherwise, or once the user says it, go on.
-3. Ticket front matter: `size: small`, `size_set_by: judge` (`user` when the user named the class),
+3. Ticket front matter: `size: small` (`standard` when `allowed_sizes=` has no `small` and the user did
+   not name the class), `size_set_by: judge` (`user` when the user named it),
    `size_reason: escalated from trivial on <date>: <reason>`. Then `01-change.md`: `status:
    escalated` and `ticket_sha256` (the ticket file's `body_sha256`). Its evidence is kept.
-4. Print the size line again and continue at SKILL.md section 2, which runs step 1; its brief
+4. Run `doc-check size` again (SKILL.md section 1, item 8) and continue at SKILL.md
+   section 2, which runs step 1; its brief
    carries the escalation reason and the Evidence table of `01-change.md`.
 
 The ticket is trivial again only when the user says so: one word, or `Size: trivial` in the Overrides

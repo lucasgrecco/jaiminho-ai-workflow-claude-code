@@ -44,6 +44,95 @@ Common to every step:
   until it exits 0; a finding in a row you did not touch goes to the final report. Exit 2: report
   its message.
 
+## New round (resume row 1)
+
+A ticket came back: a QA return, a reopened issue. The current round is always at the top of
+the ticket folder; an earlier one is archived whole in `round-<n>/`. The new round runs the same path,
+gates included, on what came back only. `new-round` is
+`python3 ${CLAUDE_PLUGIN_ROOT}/bin/new-round.py`; when it exits 3 or 4, stop with its reason. Every stop
+here prints the four lines of SKILL.md section 6 and nothing else.
+
+### Part 1: whether
+
+The user decides. `new-round check` says what their words do (`action=`, SKILL.md section 1, item 6); the
+tracker (its status, history or comments, or that it cannot be read) never opens a round, and never prevents or
+questions one.
+
+**What the tracker shows**: a comment newer than `since` that asks for something or reports a defect (the user's
+own delivery note does not), or a status that says, by name or history, that it was sent back. One that is only
+not "done" does not say so: a ticket closes here before QA. `new-round check` prints `since` before the round
+opens; `unknown`: use the `approved_on` of its last document; without one, the newest date that its documents
+state; without any, every comment counts.
+
+- **Text that opens a round, or a new round chosen for work in progress**: `new-round open <ticket folder>
+  --reopened`, attended or not, then part 2. The current round is archived as it is; one that holds nothing only
+  moves the number on. Opening is not an approval: the gates still come.
+- **No text, on a finished ticket, attended**: always one question, with options open round <n + 1>, or leave it
+  done. It quotes what came back, with author and date, or says that the tracker shows nothing, or that it cannot
+  be read. A yes runs the same `open --reopened`, then part 2; otherwise the stop is `done`.
+- **No text, on a finished ticket, unattended**: never open. The stop is `stopped before step 1` with what came
+  back, or `done` and that the tracker shows nothing or cannot be read. "Needed from you" is always
+  `/jaiminho:workflow <KEY> reopened: <what came back>`.
+
+### Part 2: what came back
+
+Right after `open`, add to the end of the ticket file (the words that item 6 adds later go in
+the same section):
+
+```
+## Round <n> (<YYYY-MM-DD>)
+
+> <each tracker comment that came back, verbatim>   (comment <id>, <author>, <date>)
+
+> <the user's words, verbatim>   (user, <date>)
+
+1. <one item per thing asked>
+```
+
+Only what came back, with no item that no quote states: it is the whole requirement of the round.
+
+Words that only say that the ticket is reopened ("reopened", "QA returned it"), or none (a session died after
+`open`), do not say what to do. Unless the section already does, that comes from the tracker comments of part 1.
+Without one, never infer it.
+Attended: ask the user what came back, and quote the answer. Unattended: write no section and stop before
+step 1; "Needed from you" is the command with what came back.
+
+The automated review of the earlier round is archived with its `05-pr.md`: its open comments are not items of
+this round. On the same PR, this round's own wait (Options) reads them again.
+
+### Part 3: branch and base
+
+Before the size look and step 1, so that the analysis, the measurements and the change run on the same
+code. Again at step 4 or the trivial Change, unless `04` or `01-change.md` records `branch`. Safe to
+repeat: a branch of the round that exists is switched to, not created.
+
+`new-round check` prints `last` and `last_branch`. Then `git fetch origin` and
+`python3 ${CLAUDE_PLUGIN_ROOT}/bin/pull-request.py find <last> --repo <repository>`:
+
+| Earlier work | Branch of the round |
+|---|---|
+| `state=merged` | New: `<last_branch>-r<n>` (it replaces an `-r<m>` ending), `git switch --no-track -c <branch> origin/<the adapter's PR target>`. That target must contain `merge_commit` (`git merge-base --is-ancestor <merge_commit> origin/<target>`), or stop |
+| `state=open` | The same branch and PR: `git switch <last_branch>`, then `git merge --ff-only origin/<last_branch>` |
+| `last=none`, and the earlier rounds say `commit: none` | New, as step 4 names it, from `origin/<target>` |
+| Anything else: closed, no PR, no commit recorded (`last=none`: an older ticket, a round archived in progress, or one with nothing to archive), a command failed | Stop before step 1 and ask where the earlier work is and which branch to start from. The answer goes in `## Round <n>` as a quote, and settles it on a resume |
+
+- **Base**: the branch's HEAD before the round's first commit, so every diff shows this round only.
+- **Uncommitted work**, while the round has no `01` or `01-change.md`, and before every switch. In the checkout
+  to switch, and in an earlier round's worktree: tracked files with changes (`git status --porcelain
+  --untracked-files=no`), or an untracked file that `files` of the round just archived names. Stop before step
+  1, name them and touch nothing. "Needed from you": commit them on their branch, and say whether this round
+  continues from it, or put them away (`git stash push -u -- <files>`); then run the command without text.
+- Worktree per ticket on, in place of the first and third row's switch: the adapter's `proven` worktree
+  command when it can take this branch; otherwise (none, or one that names the branch itself) `git worktree
+  add --no-track -b <branch> ../<repo>--<KEY>-r<n> origin/<target>`. Then, in that worktree and in this
+  order, or stop: it is on this branch, `git merge --ff-only origin/<target>`, its HEAD is
+  `origin/<target>`. When the merge moved HEAD, what the command built or imported comes from old code:
+  run those steps again, by the adapter's rows. For an open PR, the worktree that holds the branch (`git
+  worktree list`), or a new one for it.
+- **Work directory**: the checkout that holds the round's branch, ROOT or that worktree (on a resume, `git
+  worktree list` names it). The size look, the `Repository:` line of the briefs, the measurements and
+  `git status` use it.
+
 ## Step 1: Functional analysis (analyst)
 
 **Brief**: "Analyst, step 1" with the outline of `01-functional-analysis.md`. A small ticket whose
@@ -173,6 +262,7 @@ Unattended: write the pending decisions and questions into the Approval section,
   `git worktree add -b <branch> ../<repo>--<KEY> <default branch>`. The plans dir stays in
   the main checkout (`plans-dir.sh`); the documents keep going to the ticket folder there.
 - Note the base commit (`git rev-parse HEAD` on the base branch).
+- From round 2 on, branch, worktree and base come from New round, part 3, not from the two items above.
 - `git status --porcelain --untracked-files=no` in the work directory prints nothing, or only files
   the plan names when an earlier attempt left them (`04` exists, or `02` records a "Plan change
   needed" line). Anything else is the user's uncommitted work: stop, `step 4 failed`, and name the
@@ -313,11 +403,19 @@ adapter's PR target>` and `timeout: 600000`; it pushes `head` and opens the PR w
 
 - `contains_head=yes`: write `PR: <URL>` in the Automated review section of `05-pr.md` (on the
   trivial path, of `01-change.md`) and go on.
-- Anything else: keep `status: pr` and stop, `<KEY>: stopped at PR.`, with the script's reason or that no
+- Anything else: keep `status: pr` and stop, `stopped at PR`, with the script's reason or that no
   PR holds `head`. "Needed from you": push and open the PR, then the resume command, or say that this
   ticket has no PR.
 - The user's own words, never yours, settle what the script cannot, for this `head` only: write
   `PR: <URL or none>, "<the user's words>", <date>, head <hash>` and go on. `none` has no wait.
+- A new round whose `open` refuses and names commits of an earlier round, or whose `find` finds no PR when
+  the round kept an earlier round's branch: run `find` on that round's document too (in the newest
+  `round-<m>/` with a commit). `state=merged`: that PR was merged (squashed) in the meantime. The same
+  stop, and never a rebase of yours. "Needed from you" is then: move this round's commits onto
+  `origin/<target>` on a new `-r<n>` branch, push it, open the PR, then run the resume command and give
+  the PR's URL when it stops here (the moved commit has another hash).
+- A new round on a PR that was open already: the script leaves the PR's text alone, so the last stop asks
+  the user to add this round's bullets of the PR text to it.
 
 ## Options (adapter Workflow options, or ticket Overrides)
 
@@ -363,7 +461,7 @@ adapter's PR target>` and `timeout: 600000`; it pushes `head` and opens the PR w
     `State: done, <date>` and the PR part for the new `head`, with no second wait.
   - **Budget spent.** Write `State: pending, review not posted, <date>`, the minutes waited
     and the script's `last observed` line in the section; keep the ticket at `status: pr`; and
-    stop with the template of SKILL.md section 6: `<KEY>: stopped at automated review.` with
+    stop with the template of SKILL.md section 6, `stopped at automated review`, with
     the minutes waited, and "Needed from you" naming the exact resume command,
     `/jaiminho:workflow <KEY>`, to run once the reviewer has posted (a later run waits again
     with a full budget), or to say that no review will come: then write
